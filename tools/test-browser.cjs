@@ -34,9 +34,12 @@ async function test() {
         }
       }
     })
-    const response = await page.goto(process.env.GAME_URL || pathToFileURL(path.resolve('index.html')).href, {
-      timeout: 90000,
-    })
+    const response = await page.goto(
+      process.env.GAME_URL || pathToFileURL(path.resolve('index.html')).href,
+      {
+        timeout: 90000,
+      },
+    )
     if (process.env.GAME_URL) assert(response?.ok(), 'Game URL did not return a successful response')
     await page.waitForFunction(() => window.ready(), null, { polling: 50 })
     const tick = (n) => page.evaluate((n) => tick(n), n)
@@ -69,6 +72,22 @@ async function test() {
     await k.press('Escape')
     await tick(2)
     const paused = await read('time')
+    await shot('settings')
+    await page.locator('#vol-voice').fill('38')
+    assert.equal(await page.locator('#vol-voice + output').textContent(), '38%')
+    await click('viewBoard')
+    await tick(1)
+    assert.equal(await page.locator('#board').isVisible(), true)
+    await click('byTime')
+    assert.equal((await read('metric')).toUpperCase(), 'TIME')
+    if (process.env.GAME_URL) {
+      await page.waitForFunction(() => !document.getElementById('refreshBoard').disabled, null, {
+        polling: 60,
+      })
+      assert.doesNotMatch(await read('rankStatus'), /could not|unavailable|retry/i)
+    }
+    await shot('board')
+    await click('closeBoard')
     await click('quality')
     await click('camera')
     await click('assist')

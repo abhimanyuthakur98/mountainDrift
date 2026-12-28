@@ -1,4 +1,5 @@
 import { T, basic, texture, mesh } from './mesh.js'
+import { mixControls } from './radio.js'
 import { at, clamp, random, mix } from './drive.js'
 
 // Only the two short contact patches are attached to the car. Traces and smoke
@@ -254,6 +255,8 @@ export function effects(scene) {
 
 // A continuous engine model. A six-cylinder four-stroke fires three times per turn.
 export function sound() {
+  const configure = mixControls()
+  let radio
   let ctx,
     master,
     crank,
@@ -290,7 +293,8 @@ export function sound() {
     comp.threshold.value = -16
     comp.ratio.value = 5
     comp.connect(ctx.destination)
-    master = amp(comp)
+    radio = configure(ctx, comp)
+    master = amp(radio.game)
     const buf = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate)
     const data = buf.getChannelData(0)
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
@@ -335,7 +339,19 @@ export function sound() {
       if (ctx.state === 'suspended') ctx.resume().catch(() => {})
     },
     stop() {
-      if (ctx) smooth(master.gain, 0, 0.022)
+      if (ctx) ctx.suspend().catch(() => {})
+    },
+    mute(value) {
+      radio?.mute(value)
+    },
+    reset(recovered) {
+      radio?.reset(recovered)
+    },
+    finish() {
+      if (ctx) {
+        smooth(master.gain, 0, 0.02)
+        radio.finish()
+      }
     },
     hit(power) {
       if (!ctx) return
@@ -345,6 +361,7 @@ export function sound() {
     },
     update(p, on) {
       if (!ctx) return
+      radio.update(p, on)
       smooth(master.gain, on ? 0.59 : 0)
       if (!on) return
       let rev = p.rpm / 60,

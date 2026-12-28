@@ -7,6 +7,8 @@ import { skyline } from './car.js'
 import { $, hud, message, time, points } from './hud.js'
 import { sound, effects } from './effects.js'
 
+import { record, quantize, recover as recoverDriver } from './replay.js'
+import { leaderboard } from './leaderboard.js'
 async function boot() {
   const loader = new T.TextureLoader()
   const [sky, leafMap, roadMap, stoneMap, cedarMap] = await Promise.all([
@@ -27,6 +29,8 @@ async function boot() {
     audio = sound()
   scene.add(car.root)
   attach(car.root)
+  const ranks = leaderboard()
+  let commands = []
   const keys = new Set(),
     views = ['Chase', 'Wide', 'Bumper']
   let p = spawn(),
@@ -63,13 +67,15 @@ async function boot() {
       mode = p.elapsed ? 'run' : 'ready'
       $('menu').hidden = true
       prev = performance.now()
-      audio.start()
+      if (enabled) audio.start()
     } else {
       clear()
       mode = 'pause'
       $('menu').hidden = false
       $('resume').hidden = false
-      $('menu').querySelector('h2').textContent = 'Paused'
+      $('menu').querySelector('h2').textContent = 'Settings'
+      document.querySelector('.preferences').classList.remove('done')
+      $('viewBoard').firstChild.textContent = 'Global leaderboard '
       $('keys').hidden = false
       $('results').textContent = ''
       audio.stop()
@@ -80,7 +86,9 @@ async function boot() {
     settle(p)
     mode = 'finish'
     clear()
-    audio.stop()
+    audio.finish()
+    document.querySelector('.preferences').classList.add('done')
+    ranks.finish(p.elapsed <= 600 ? commands : null)
     let best = 0
     try {
       best = Number(localStorage.getItem('hakoneBest')) || 0
@@ -107,13 +115,15 @@ async function boot() {
   function reset(recover) {
     if (recover && mode !== 'run') return
     const old = p
-    p = spawn(recover ? old.s : 0)
+    audio.reset(recover)
+    p = recover ? recoverDriver(old) : spawn()
     if (recover) {
-      for (const metric of ['points', 'contacts', 'driftTime', 'bestCombo']) p[metric] = old[metric]
-      p.elapsed = old.elapsed + 2
+      if (p.elapsed <= 600) commands.push([0])
       message('Recovered  +2 s')
     } else {
       clear()
+      commands = []
+      ranks.reset()
       message('', 0)
     }
     banked = p.points
@@ -129,8 +139,8 @@ async function boot() {
     enabled = !enabled
     $('audio').classList.toggle('muted', !enabled)
     $('audio').setAttribute('aria-label', enabled ? 'Mute sound' : 'Unmute sound')
-    if (enabled) audio.start()
-    else audio.stop()
+    audio.mute(!enabled)
+    if (enabled && mode === 'run') audio.start()
   }
   function cycle() {
     view = (view + 1) % views.length
@@ -140,6 +150,15 @@ async function boot() {
       draw(p)
     }
   }
+  function openBoard() {
+    const returnToDrive = mode === 'ready' || mode === 'run'
+    if (returnToDrive) pause()
+    ranks.display(() => {
+      if (returnToDrive && !document.hidden) pause()
+    })
+  }
+  $('viewBoard').onclick = $('ranks').onclick = openBoard
+  $('dismiss').onclick = pause
   $('pause').onclick = pause
   $('audio').onclick = mute
   $('resume').onclick = pause
@@ -147,9 +166,11 @@ async function boot() {
   $('assist').onclick = () => {
     $('assist').lastChild.textContent = (assist = !assist) ? 'On' : 'Off'
   }
-  $('quality').onclick = () => {
-    quality = quality === 'High' ? 'Lite' : 'High'
-    $('quality').lastChild.textContent = quality
+  $('quality').onclick = (e) => {
+    quality = e.target.tagName === 'SPAN' ? e.target.textContent : quality === 'High' ? 'Lite' : 'High'
+    $('quality').dataset.level = quality
+    $('qualityNote').textContent =
+      quality === 'High' ? 'Fine detail, shadows and reflections' : 'Simpler lighting for smoother driving'
     resize(quality)
     draw(p)
   }
@@ -162,7 +183,17 @@ async function boot() {
     }
   })
   window.addEventListener('keydown', (e) => {
-    if (e.altKey || e.ctrlKey || e.metaKey) return
+    if (e.altKey || e.ctrlKey || e.metaKey || ranks.open) return
+    if (e.code === 'KeyL' && !e.repeat) {
+      openBoard()
+      return
+    }
+    if (
+      mode === 'pause' &&
+      ['INPUT', 'BUTTON', 'SUMMARY'].includes(e.target.tagName) &&
+      !['Escape', 'KeyP', 'KeyM', 'KeyC'].includes(e.code)
+    )
+      return
     if (['Space', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault()
     if (e.repeat) return
     if (e.code === 'Escape' || e.code === 'KeyP') pause()
@@ -259,7 +290,7 @@ async function boot() {
       requestAnimationFrame(loop)
       return
     }
-    const input = controls()
+    const input = quantize(controls())
     if (mode === 'ready' && input.gas > 0.02) {
       mode = 'run'
       if (enabled) audio.start()
@@ -267,6 +298,7 @@ async function boot() {
     if (mode === 'run') {
       acc += dt
       while (acc >= 1 / 120) {
+        if (p.elapsed <= 600) record(commands, input, assist)
         step(p, input, 1 / 120, assist)
         acc -= 1 / 120
         if (p.s >= length) {

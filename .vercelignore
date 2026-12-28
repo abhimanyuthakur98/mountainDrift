@@ -1,0 +1,10 @@
+references/
+.work/
+node_modules/
+dist/
+*.mp4
+.env*
+analysis/
+/index.html
+.git/
+.github/

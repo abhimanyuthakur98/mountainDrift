@@ -7,7 +7,7 @@ marks=np.array([
 [383,210,436,243],[421,210,481,238],[444,210,512,230],[443,210,510,228],
 [416,203,480,221],[378,196,444,214],[348,190,413,206],[331,182,398,200],
 [345,174,410,191],[364,162,426,179]],float).reshape(-1,2,2)
-v=cv.VideoCapture(str(next(Path('.').glob('Rally*.mp4'))))
+v=cv.VideoCapture(str(next(Path('.').glob('references/Rally*.mp4'))))
 v.set(1,7662)
 m=np.eye(3)
 tracks=[]

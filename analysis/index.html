@@ -52,7 +52,7 @@ small{color:#9dabba}
 <main>
 <section>
 <div id="film">
-<video muted playsinline preload="auto" src="../Rally Driver Vs Drift Mountain Challenge.mp4"></video>
+<video muted playsinline preload="auto" src="../references/Rally Driver Vs Drift Mountain Challenge.mp4"></video>
 <canvas id="overlay" width="1280" height="720"></canvas>
 <b id="stamp"></b>
 </div>
@@ -176,7 +176,7 @@ function sync(){
 }
 video.onplay=()=>{el('play').textContent='Pause';sync()}
 video.onpause=()=>{el('play').textContent='Play'}
-video.onerror=()=>el('stamp').textContent='Keep the original MP4 in the MountainDrift folder.'
+video.onerror=()=>el('stamp').textContent='Keep the original MP4 in the references folder.'
 video.onloadedmetadata=()=>seek(frame)
 seek(frame)
 </script></body></html>

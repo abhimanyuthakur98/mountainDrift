@@ -29,8 +29,9 @@
     </div>
     <div id="topRight">
       <div id="drift"><div><i></i><i></i><i></i>DRIFT SCORE</div><strong id="score">0</strong></div>
+      <button class="icon" id="ranks" title="Global leaderboard (L)" aria-label="Open leaderboard"><svg viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0zM6 5H2q0 7 5 7m11-7h4q0 7-5 7M12 15v5m-4 1h8"/></svg></button>
       <button class="icon" id="audio" aria-label="Mute sound" title="Sound (M)"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path id="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path id="mute" d="M16 9l6 6m0-6-6 6"/></svg></button>
-      <button class="icon" id="pause" title="Pause (Esc)" aria-label="Pause and show controls"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg></button>
+      <button class="icon" id="pause" title="Pause and settings (Esc)" aria-label="Pause and show settings"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg></button>
     </div>
   </header>
   <div id="nav"><canvas id="map" width="490" height="490"></canvas><div><span class="check"></span><span id="distance">3.55</span> KM</div></div>
@@ -46,20 +47,47 @@
   <div id="message" role="status"></div>
 </div>
 <div id="menu" hidden>
-  <section>
-    <div class="eyebrow">MOUNTAIN DRIFT &nbsp; / &nbsp; 箱根峠</div>
-    <h2>Paused</h2>
+  <section class="panel preferences">
+    <div class="heading"><h2>Settings</h2><button id="dismiss" aria-label="Close settings">×</button></div>
     <div id="results"></div>
-    <div id="keys">W / ↑ &nbsp; Accelerate &emsp; S / ↓ &nbsp; Brake &emsp; A D / ← → &nbsp; Steer<br>Space &nbsp; Handbrake &emsp; R &nbsp; Recover (+2 s) &emsp; C &nbsp; Camera</div>
-    <p>Tap the handbrake as you turn. Release it and stay on the gas to hold the slide. Lift or steer the other way to catch it. Link corners for a multiplier. Contact costs unbanked points.</p>
+    <button id="viewBoard" class="standings">Global leaderboard <span>›</span></button>
     <div id="settings">
-      <button title="Helps catch a slide as you release steering" id="assist">Assist <b>On</b></button>
-      <button id="quality">Graphics <b>High</b></button>
+      <button title="Helps catch a slide as you release steering" id="assist">Steering assist <b>On</b></button>
       <button id="camera">View <b>Chase</b></button>
     </div>
+    <div class="sound">
+      <h3>Sound</h3>
+      <div class="track"><svg viewBox="0 0 24 24"><path d="M3 10v4m4-10v16m5-13v10m5-12v14m4-10v6"/></svg> Redline <span>Hakone Radio</span></div>
+      <label>Master<input aria-label="Master volume" type="range" id="vol-master" min="0" max="100"><output></output></label>
+      <label>In-game<input aria-label="In-game volume" type="range" id="vol-game" min="0" max="100"><output></output></label>
+      <label>Commentary<input aria-label="Commentary volume" type="range" id="vol-voice" min="0" max="100"><output></output></label>
+      <label>Music<input aria-label="Music volume" type="range" id="vol-music" min="0" max="100"><output></output></label>
+    </div>
+    <div id="picture"><h3>Picture quality</h3>
+      <button id="quality" aria-label="Switch graphics quality" data-level="High"><span>Lite</span><span>High</span></button>
+      <div id="qualityNote">Fine detail, shadows and reflections</div>
+    </div>
+    <details id="keys">
+      <summary>Controls</summary>
+      <p>W / ↑ &nbsp; Accelerate &emsp; S / ↓ &nbsp; Brake &emsp; A D / ← → &nbsp; Steer<br>Space &nbsp; Handbrake &emsp; R &nbsp; Recover (+2 s) &emsp; C &nbsp; Camera<br>L &nbsp; Leaderboard &emsp; M &nbsp; Mute &emsp; Esc &nbsp; Pause</p>
+      <p>Tap the handbrake as you turn. Release it and stay on the gas to hold the slide. Lift or steer the other way to catch it. Link corners for a multiplier. Contact costs unbanked points.</p>
+    </details>
     <div id="actions"><button id="resume">Resume</button><button id="restart">Restart run</button></div>
   </section>
 </div>
+<dialog id="board" class="panel" aria-labelledby="rankHeading">
+  <div class="heading"><h2 id="rankHeading">Leaderboard</h2><button id="closeBoard" aria-label="Close leaderboard">×</button></div>
+  <div class="course"><span class="flag"></span> Hakone Pass <span>Global · Top 100</span></div>
+  <form id="postRun" hidden>
+    <label for="driver">Publish this run to both boards</label>
+    <div><input id="driver" required maxlength="16" placeholder="Driver name" autocomplete="off"><button id="submitRun">Post run</button></div>
+    <small>Public nickname and results. Your driving inputs verify the run.</small>
+  </form>
+  <div class="tabs"><button id="byScore" aria-pressed="true">Drift score</button><button id="byTime" aria-pressed="false">Fastest time</button></div>
+  <div id="rankStatus" role="status" aria-live="polite"></div>
+  <div id="tableWrap"><table><thead><tr><th>#</th><th>Driver</th><th id="metric">Points</th><th id="otherMetric">Time</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <div class="foot"><span id="myRank"></span><button id="refreshBoard">Refresh ↻</button></div>
+</dialog>
 <div id="loader"><strong>Mountain Drift</strong><span>Loading Hakone Pass</span></div>
 <script>/*GAME*/</script>
 </body></html>

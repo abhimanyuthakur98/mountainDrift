@@ -4,7 +4,7 @@ import cv2 as cv, csv, numpy as np
 
 cv.setNumThreads(2)
 root=Path(__file__).resolve().parents[1]
-v=cv.VideoCapture(str(next(root.glob('Rally*.mp4'))))
+v=cv.VideoCapture(str(next(root.glob('references/Rally*.mp4'))))
 fps=v.get(cv.CAP_PROP_FPS)
 dest=root/'analysis'
 dest.mkdir(exist_ok=True)

@@ -1,10 +1,12 @@
 # Mountain Drift · Hakone Pass
 
-[**Play Mountain Drift in your browser**](https://abhimanyuthakur98.github.io/mountainDrift/)
+[**Play on Vercel**](https://hakone-mountain-drift.vercel.app/) · [GitHub Pages](https://abhimanyuthakur98.github.io/mountainDrift/)
+
+Both links use the same Hakone Pass leaderboard. Open the trophy button or press **L** to see the top 100 for drift score and fastest time. Finish within ten minutes and select **Post run & view rankings** to submit your result under a public nickname. You can also restart without posting. The offline build keeps the personal best on your device.
 
 Open [index.html](index.html) in Chrome or Edge with WebGL 2 enabled. The file includes the car, course, textures, fonts, shaders and sound synthesis. You can copy this one file to play offline. No server, login or package installation is needed.
 
-![Drifting through the first right-hand bend](preview.jpg)
+![Drifting through the first right-hand bend](assets/preview.jpg)
 
 The course is an original interpretation of an autumn descent near Hakone, Japan. It drops 276 metres over 3.55 km with 22 bends. The pearl white coupe is a custom 3D model inspired by a Nissan Skyline GT-R R34. The route and handling are fictional.
 
@@ -22,6 +24,8 @@ Hold **W**. At roughly 65 km/h, press **D** and **Space** together for about 0.4
 | Recover at the same distance | R | Adds two seconds and clears the current chain |
 | Pause or resume | Esc or P | Pause button |
 | Mute or unmute | M | Speaker button |
+| Global leaderboard | L | Trophy button |
+| Mix sound | Esc | Pause button, then Sound |
 
 The timer starts with the throttle. Drifts above 9° and 8 m/s score according to speed, angle and multiplier. Each direction change during a chain brings you closer to the next multiplier, capped at ×5. Stay straight for 1.7 seconds to bank the chain. A rail impact clears the unbanked score. Finishing banks any remaining points. The browser remembers the best score when local storage is available.
 
@@ -29,7 +33,7 @@ The default steering assist helps recover when you let go of the wheel. Disable 
 
 ## Footage and physics
 
-Open the [interactive motion study](analysis/index.html) with the original MP4 in the project root. Use the arrow keys to step one frame at a time. The interactive chart links 14 body-axis observations to their source frames. The [complete scan](analysis/frames.csv) includes one row per decoded frame and the [hairpin data](analysis/corner.csv) includes the manual endpoints and stabilized travel directions.
+Open the [interactive motion study](analysis/index.html) with the original MP4 in `references/`. Use the arrow keys to step one frame at a time. The interactive chart links 14 body-axis observations to their source frames. The [complete scan](analysis/frames.csv) includes one row per decoded frame and the [hairpin data](analysis/corner.csv) includes the manual endpoints and stabilized travel directions.
 
 The [driving model](src/drive.js) runs at 120 Hz. It calculates the slip at the front and rear axles from the car's travel direction, steering and rotation. The available tire grip is shared between cornering, acceleration and braking. Weight transfer, rear wheel spin and the time it takes the tires to grip again affect how a drift plays out. Body roll and pitch use separate damped springs.
 
@@ -41,14 +45,29 @@ The overhead sequence near **5:20** informed the quick initial rotation, the sha
 - Asphalt uses aggregate, procedural noise, painted lane wear, normal and roughness maps, ambient occlusion and rubber traces. High mode projects a low-resolution mirrored camera view onto the local road plane, refreshed every other frame. Reflections fade with distance as the grade changes.
 - A generated mountain panorama supplies the visible sky and the basis for a synthetic half-float HDR lighting map. Sun radiance is added in code. Directional shadows use soft filtering. Foliage uses crossed textured planes with a backlighting approximation for thin-leaf subsurface scattering.
 - High mode approximates volumetric shafts by sampling occlusion toward the sun in screen space. The final pass adds contact shading, highlight bloom, speed-dependent peripheral motion blur and a color grade. The rear tires leave independent smoke trails that thicken with sustained slip under power. Airborne leaves, sparks, braking lights and camera shake respond during the run.
-- Web Audio synthesizes a six-cylinder engine, intake, shifting, wind, tire slip and impacts from game state. There is no extracted soundtrack or video content in the game.
+- Web Audio synthesizes engine, intake, shifting, wind and tire slip. [Hakone Radio](assets/audio/README.md) adds 23 recorded commentary lines, crash and high-angle slide cues and an original 48-second loop of **Redline**. The cue sheet documents the ElevenLabs voice, scripts and asset IDs. Press Esc for Master, In-game, Commentary and Music levels. Levels persist on this browser. Commentary temporarily lowers the music.
 - The [artwork notes](assets/ARTWORK.md) include the built-in image generation prompts and saved texture paths. Three.js r180 and Barlow Condensed are bundled under their [MIT](vendor/THREE-LICENSE.txt) and [OFL](vendor/BARLOW-LICENSE.txt) licenses.
+
+## Leaderboard
+
+The server repeats the recorded 120 Hz input changes with the same course, assist settings and two-second recovery penalties. It computes the results itself and keeps only the best 100 per category in a private Vercel Blob. Each player's best time and highest score can come from different attempts. Ties use the other metric. The stored records contain the nickname, a pseudonymous browser ID and the two values. Raw inputs are discarded after verification.
+
+Each browser profile and site origin gets a separate ID. Clearing site data or switching between the Vercel and GitHub Pages links creates another identity. Nicknames can repeat. There are no verified accounts or prizes. Replay verification catches invented numbers and unfinished runs, but scripted inputs remain possible.
+
+## Project layout
+
+- `src/` contains the game and interfaces. `api/` exposes the Vercel endpoint and `server/` verifies and ranks runs.
+- `assets/` contains the preview, textures, fonts and recorded audio. `vendor/` contains Three.js and license notices.
+- `analysis/` contains the motion study. `references/` holds the local video and the original settings reference. Keep these source files local.
+- `tools/` contains analysis and test scripts. `dist/` is the generated web build. The root `index.html` remains the portable offline game.
 
 ## Development
 
-Each push to `main` triggers the [Pages workflow](https://github.com/abhimanyuthakur98/mountainDrift/actions/workflows/pages.yml). It installs dependencies from the lockfile, runs the driving tests, rebuilds the game from source, and publishes the standalone page and share preview. If a test or build fails, the previous game stays live. Set `GAME_URL` to the live link to run the browser test against the deployment.
+Each push to `main` triggers the [Pages workflow](https://github.com/abhimanyuthakur98/mountainDrift/actions/workflows/pages.yml). It installs dependencies from the lockfile, runs the driving tests, rebuilds the game from source, and publishes the web build with separately cached media and the share preview. If a test or build fails, the previous game stays live. Set `GAME_URL` to the live link to run the browser test against the deployment.
 
-Use Node 22 or newer. Edit the files in `src/` and rebuild the standalone page with `node build.mjs`. The build accepts a path to esbuild in the `ESBUILD` environment variable, a workspace copy at `.work/package/esbuild.exe`, or the esbuild package installed by `npm install`.
+Use Node 22 or newer. Run `npm ci`, then `npm test` and `npm run build:web` to produce `dist/`. Vercel builds the same output and runs the API with a connected private Blob store. Keep storage credentials on the server. The project's GitHub Pages client uses the production Vercel API with an explicit origin policy. For a manual release from the linked checkout use `vercel deploy --prod` and check both the homepage and `/api/leaderboard`.
+
+Edit the files in `src/` and rebuild the standalone page with `node build.mjs`. The build accepts a path to esbuild in the `ESBUILD` environment variable, a workspace copy at `.work/package/esbuild.exe`, or the esbuild package installed by `npm install`.
 
 Run `node tools/test-drive.mjs` for the physics, scoring, impact, recovery and route tests. Run `node tools/test-browser.cjs` with Playwright installed and a Chromium browser available. The optional `CHROME_PATH` variable selects a Chrome executable. Set `HIGH=1` for a full High graphics run, or leave it unset for the Lite run. Both start in High mode and test switching quality. This test uses a controlled clock to replay keyboard inputs through the packaged game and checks for a complete run, a ×5 multiplier, restart and console errors.
 

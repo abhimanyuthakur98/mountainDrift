@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict'
+import { spawn, step, length, at, settle } from '../src/drive.js'
+import { version, recover, record, quantize } from '../src/replay.js'
+import { verify, InvalidRun, rank, update, display } from '../server/rankings.js'
+
+function replay(rescue) {
+  let p = spawn()
+  const commands = []
+  for (let i = 0; i < 36000 && p.s < length; i++) {
+    if (i === 319 && rescue) {
+      p = recover(p)
+      commands.push([0])
+    }
+    const steer = at(p.s + p.speed * 0.48).k * p.speed - p.dir * 1.62 - p.offset * 0.09
+    const input = quantize({ gas: 1, steer, hand: i >= 1200 && i < 1250, brake: 0 })
+    const assist = i < 4500
+    record(commands, input, assist)
+    step(p, input, 1 / 120, assist)
+  }
+  settle(p)
+  const info = { commands, token: 'ab'.repeat(16), course: version, name: 'Fujii 88' }
+  const result = verify({ ...info, score: 9999999, ms: 2 })
+  assert.equal(result.ms, Math.floor(p.elapsed * 1000))
+  assert.equal(result.score, p.points)
+  return { info, result }
+}
+const { info, result } = replay(false)
+replay(true)
+for (const patch of [
+  { name: '<svg>' },
+  { course: 'other' },
+  { token: 'bad' },
+  { commands: [] },
+  { commands: [[72001, 0, 0, 0, 2]] },
+  { commands: [[100, 1001, 0, 0, 3]] },
+  { commands: [[1.1, 0, 0, 0, 0]] },
+  { commands: [...info.commands, [1, 0, 0, 0, 0]] },
+]) {
+  assert.throws(() => verify({ ...info, ...patch }), InvalidRun)
+}
+let board = { drift: [], time: [] }
+let etag = 0
+const store = {
+  async read() {
+    return { board, etag }
+  },
+  async write(next, old) {
+    if (old !== etag) return false
+    etag++
+    board = next
+    return true
+  },
+}
+const fast = { ...result, id: 'second', score: 0, ms: 90000 }
+const high = { ...result, id: 'third', score: 99999, ms: 230000 }
+await Promise.all([result, fast, high].map((e) => rank(store, e)))
+assert.equal(board.drift.length, 3)
+assert.equal(board.time[0], fast)
+assert.equal(board.drift[0], high)
+await rank(store, { ...high, score: 1, ms: 101000 })
+assert.equal(board.drift[0].ms, 230000)
+assert.equal(board.time[1].score, 1)
+assert.equal(display(board).time[0].id, undefined)
+for (let i = 0; i < 128; i++) board = update(board, { ...result, id: String(i) })
+assert.equal(board.time.length, 100)
+assert.equal(board.drift.length, 100)
+console.log(
+  'Leaderboard passed: replay, recovery penalty, rejected inputs, two independent personal bests, concurrent submissions and top 100.',
+)
