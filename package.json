@@ -1,0 +1,16 @@
+{
+  "name": "mountain-drift-hakone",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "study": "node tools/build-study.mjs",
+    "test": "node tools/test-drive.mjs",
+    "test:browser": "node tools/test-browser.cjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.11",
+    "playwright": "1.62.1"
+  }
+}

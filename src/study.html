@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mountain Drift · Motion study</title>
+<style>
+@font-face{font-family:Race;src:url(../assets/barlow-condensed-latin-800-italic.woff2);font-weight:800;font-style:italic}
+*{box-sizing:border-box}
+body{background:#101317;color:#f3f5f8;margin:0 auto;padding:32px 4vw;max-width:1550px;font:15px/1.5 "Segoe UI",sans-serif}
+nav,.row,.legend,.controls,footer{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+nav,footer,.row{justify-content:space-between}
+nav,footer{border-bottom:1px solid #373b42;padding-bottom:15px}
+nav b{font:italic 800 24px Race;color:#ff644a}
+a{color:#ff947a;text-underline-offset:4px}
+h1,h2{font:italic 800 clamp(32px,4.5vw,64px)/1 Race;margin:25px 0 10px;text-transform:uppercase}
+h2{font-size:29px;margin:0}
+p{margin:8px 0 16px;color:#b7c0cb}
+main{display:grid;grid-template-columns:1fr minmax(330px,31%);gap:30px;align-items:start;margin-top:24px}
+#film{position:relative;aspect-ratio:16/9;background:black}
+video,canvas{display:block;width:100%}
+canvas#overlay{position:absolute;top:0;pointer-events:none}
+#film b{position:absolute;top:12px;left:14px;font:600 13px Consolas,monospace;color:white;background:#0b0e11ac;padding:7px 12px}
+#timeline{width:100%;margin:16px 0 10px;accent-color:#fc573e;cursor:pointer}
+button{font:600 14px 'Segoe UI',sans-serif;color:inherit;background:#262c33;border:1px solid #343b43;padding:8px 13px;border-radius:5px;cursor:pointer}
+button:hover,button:focus-visible{background:#3a424b}
+button#play{background:#dd3922;border-color:#dd3922;width:84px}
+.controls{gap:7px}
+output{font:600 15px Consolas,monospace;margin-left:auto}
+#readout{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;border-top:1px solid #373b42;padding-top:16px;margin:20px 0}
+#readout span{display:block;color:#99a7b5;font-size:13px}
+#readout b{font:italic 800 26px Race}
+aside{padding:22px;background:#191e25;border-top:3px solid #ff644a}
+#graph{cursor:pointer;margin:12px 0}
+#gap{font:italic 800 25px Race;color:#ff9c7f}
+.legend{font-size:13px;color:#bac5cf}
+.legend i{font:inherit;color:#ff8c6c}
+.legend b{font:inherit;color:#6de7f9}
+aside .row button{flex:1}
+article{margin:26px 0;border-top:1px solid #343b43;padding-top:25px}
+#scenes{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:17px}
+#scenes button{width:100%;text-align:left;color:#ffc2ad}
+footer{border:0;border-top:1px solid #343b43;padding:18px 0}
+small{color:#9dabba}
+@media(max-width:920px){main,#scenes{grid-template-columns:1fr}#readout{grid-template-columns:repeat(2,1fr)}.controls button{padding:8px}output{font-size:13px}}
+</style>
+</head>
+<body>
+<nav><b>MOUNTAIN DRIFT &nbsp; / &nbsp; FIELD NOTES</b><a href="../index.html">Drive Hakone Pass ↗</a></nav>
+<h1>When the nose turns first</h1>
+<p>The body rotates toward the inside while the car is still travelling toward the outside rail. Step through the footage to trace the catch.</p>
+<main>
+<section>
+<div id="film">
+<video muted playsinline preload="auto" src="../Rally Driver Vs Drift Mountain Challenge.mp4"></video>
+<canvas id="overlay" width="1280" height="720"></canvas>
+<b id="stamp"></b>
+</div>
+<input type="range" id="timeline" aria-label="Video frame" min="0" step="1">
+<div class="controls">
+<button id="play">Play</button><button id="prev" title="Left arrow">−1 frame</button><button id="next" title="Right arrow">+1 frame</button>
+<button id="speed">0.5×</button><output id="counter"></output>
+</div>
+<div id="readout">
+<div><span>Tracked points</span><b id="features"></b></div>
+<div><span>Median X / Y · px</span><b id="motion"></b></div>
+<div><span>Residual · px</span><b id="residual"></b></div>
+<div><span>Image change · 0–255</span><b id="delta"></b></div>
+</div>
+<small>These numbers describe the entire 320 × 180 analysis frame. They include camera motion. Positive X goes right and positive Y goes down. A dash means there were too few reliable tracks. Arrow keys step by frame.</small>
+</section>
+<aside>
+<h2>One left hairpin</h2>
+<p>05:19.57 – 05:22.82 &nbsp; / &nbsp; 14 marked frames</p>
+<div class="legend"><i>━ Body direction</i><b>━ Travel direction</b></div>
+<canvas width="740" height="312" id="graph" aria-label="Projected heading gap on fourteen frames. Select a point or use the buttons to seek."></canvas>
+<div class="row"><button id="earlier">← Mark</button><strong id="gap"></strong><button id="later">Mark →</button></div>
+<p id="phase"></p>
+<small>These angles are projected onto the image. Perspective, the road slope and camera movement prevent a calibrated tire slip measurement.</small>
+</aside>
+</main>
+<article>
+<h2>Three useful sequences</h2>
+<div id="scenes">
+<div><button data-time="35.8">00:35.80 &nbsp; / &nbsp; Change of direction</button>
+<p>The nose points right, comes nearly square to the chase camera around 36.8 seconds, then points left. The old smoke keeps travelling behind the car. The game leaves smoke in world space and lets you link drifts across this brief transition.</p></div>
+<div><button data-time="288.7">04:48.70 &nbsp; / &nbsp; Countersteer</button>
+<p>The front wheel is visibly turned relative to the body as the rear swings wide. In the game the wheel angle unwinds and then reverses relative to the chassis as sideslip grows. The camera follows momentum more closely than the nose.</p></div>
+<div><button data-time="320.57">05:20.57 &nbsp; / &nbsp; Rotation and catch</button>
+<p>The car swings around before the densest smoke appears. The projected gap rises in about a second and drops to roughly 20° over the next 1.25 seconds. The game uses a quick breakaway, a slower catch and a separate velocity direction.</p></div>
+</div>
+<h2>How to read the measurements</h2>
+<p>All 10,324 decoded frames were processed in order at 23.976 fps. The scan compares brightness and colour and tracks up to 110 feature points between consecutive frames. Residual is the median distance from the median displacement. Abrupt changes can be edits, flashes or rapid camera motion. A cut flag is a prompt to inspect the footage.</p>
+<p>For the hairpin, manually marked nose and tail points every sixth frame define the car axis. Background points tracked between each pair of frames outside the car estimate camera translation, rotation and scale. Differencing the stabilized midpoint positions gives the approximate direction of travel. The end samples use a one-sided difference. The arrows appear only at measured frames.</p>
+<p>The source has moving cameras, edits and no synchronized control or wheel-speed telemetry. It supports the timing and order of events. The game’s speed, grip, maximum drift angle and scoring thresholds are design choices.</p>
+</article>
+<footer><a href="frames.csv">All frames · CSV</a><a href="corner.csv">Hairpin annotations · CSV</a><span>Rally Driver Vs Drift Mountain Challenge.mp4</span></footer>
+<script>
+const data=/*DATA*/,marks=/*MARKS*/
+const el=id=>document.getElementById(id),video=document.querySelector('video'),fps=24000/1001
+const ctx=el('overlay').getContext('2d'),plot=el('graph').getContext('2d')
+const limit=n=>Math.max(0,Math.min(n,data.length-1))
+let frame=7686
+const pad=(n,w=2)=>String(n).padStart(w,'0')
+const format=t=>pad(Math.floor(t/60))+':'+pad(Math.floor(t%60))+'.'+pad(Math.floor(t*1000)%1000,3)
+function arrow(x,y,vx,vy,color){
+  const angle=Math.atan2(vy,vx)
+  ctx.save();ctx.translate(x*2,y*2);ctx.rotate(angle)
+  ctx.shadowColor='black';ctx.shadowBlur=6;ctx.strokeStyle=ctx.fillStyle=color
+  ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(123,0);ctx.stroke()
+  ctx.beginPath();ctx.moveTo(139,0);ctx.lineTo(115,-10);ctx.lineTo(115,10);ctx.fill();ctx.restore()
+}
+function chart(index){
+  const c=plot
+  c.clearRect(0,0,740,312);c.font='24px Segoe UI'
+  for(let v=0;v<=60;v+=20){
+    const y=258-v*3.45
+    c.fillStyle='#96a2b2';c.fillText(v+'°',0,y+7)
+    c.fillStyle='#37404c';c.fillRect(65,y,653,2)
+  }
+  c.fillStyle='#96a2b2';c.fillText('05:19.57',62,302);c.fillText('05:22.82',620,302)
+  c.beginPath();marks.forEach((m,i)=>c.lineTo(66+i*50,258-m[6]*3.45))
+  c.lineWidth=5;c.strokeStyle='#fc7258';c.stroke()
+  marks.forEach((m,i)=>{
+    c.beginPath();c.fillStyle=i===index?'#f9f9fa':'#ff8062'
+    c.arc(66+i*50,258-m[6]*3.45,i===index?13:7,0,7);c.fill()
+  })
+}
+function show(n){
+  frame=limit(n)
+  const [luma,d,hist,count,x,y,res,cut]=data[frame]
+  el('stamp').textContent=format(frame/fps)+(cut?'   ·   Possible cut':'')
+  el('counter').textContent='#'+frame.toLocaleString('en-US')+' / 10,323'
+  el('timeline').value=frame
+  el('features').textContent=frame?count:'–'
+  el('delta').textContent=frame?d.toFixed(1):'–'
+  el('residual').textContent=res===null?'–':res.toFixed(2)
+  el('motion').textContent=x===null?'–':x.toFixed(1)+' / '+y.toFixed(1)
+  const i=marks.findIndex(m=>m[0]===frame)
+  ctx.clearRect(0,0,1280,720)
+  chart(i)
+  if(i>=0){
+    const [num,t,nx,ny,tx,ty,angle,dx,dy]=marks[i]
+    const cx=(nx+tx)/2,cy=(ny+ty)/2
+    arrow(cx,cy,dx,dy,'#6de7f9');arrow(cx,cy,nx-tx,ny-ty,'#ff8459')
+    el('gap').textContent='≈ '+angle+'°'
+    el('phase').textContent=i<2?'Entry. The path and the nose begin to separate.':i<5?'Rotation. The nose swings left as the car still carries momentum toward the outer edge.':i<9?'Catch. The travel direction turns left, narrowing the gap as the smoke builds.':'Sustained slide. The two directions remain separated through the end of the shot.'
+  }else{
+    el('gap').textContent='–'
+    el('phase').textContent='Choose a point on the graph to see a marked frame. The chart shows the angle between the two arrows.'
+  }
+}
+function seek(n){
+  video.pause();show(n)
+  if(video.readyState)video.currentTime=(frame+.35)/fps
+}
+el('timeline').max=data.length-1
+el('timeline').oninput=e=>seek(+e.target.value)
+el('play').onclick=()=>video.paused?video.play():video.pause()
+el('prev').onclick=()=>seek(frame-1)
+el('next').onclick=()=>seek(frame+1)
+el('earlier').onclick=()=>seek((marks.filter(m=>m[0]<frame).pop()||marks[0])[0])
+el('later').onclick=()=>seek((marks.find(m=>m[0]>frame)||marks.at(-1))[0])
+el('graph').onclick=e=>seek(marks[Math.max(0,Math.min(13,Math.round((e.offsetX*740/e.currentTarget.clientWidth-66)/50)))][0])
+video.playbackRate=.5
+el('speed').onclick=()=>{video.playbackRate=video.playbackRate===1?.25:video.playbackRate*2;el('speed').textContent=video.playbackRate+'×'}
+document.querySelectorAll('[data-time]').forEach(b=>b.onclick=()=>seek(Math.round(Number(b.dataset.time)*fps)))
+window.onkeydown=e=>{
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();seek(frame+(e.key==='ArrowRight'?1:-1))}
+}
+function sync(){
+  if(video.paused)return
+  const n=Math.floor(video.currentTime*fps)
+  if(n!==frame)show(n)
+  requestAnimationFrame(sync)
+}
+video.onplay=()=>{el('play').textContent='Pause';sync()}
+video.onpause=()=>{el('play').textContent='Play'}
+video.onerror=()=>el('stamp').textContent='Keep the original MP4 in the MountainDrift folder.'
+video.onloadedmetadata=()=>seek(frame)
+seek(frame)
+</script></body></html>
