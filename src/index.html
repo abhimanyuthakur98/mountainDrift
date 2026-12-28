@@ -47,36 +47,53 @@
   <div id="message" role="status"></div>
 </div>
 <div id="menu" hidden>
-  <section class="panel preferences">
-    <div class="heading"><h2>Settings</h2><button id="dismiss" aria-label="Close settings">×</button></div>
+  <section class="panel preferences" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
+    <div class="heading"><h2 id="menuTitle" tabindex="-1">Settings</h2><button id="dismiss" aria-label="Close settings"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
+    <div class="tabs" id="pages" role="group" aria-label="Settings pages">
+      <button id="setupPage" aria-controls="setup" aria-pressed="true">Setup</button>
+      <button id="audioPage" aria-controls="mixer" aria-pressed="false" hidden>Audio</button>
+      <button id="keysPage" aria-controls="keys" aria-pressed="false">Controls</button>
+    </div>
+    <div id="options">
+      <div id="setup">
+        <div id="settings">
+          <h3>Driving</h3>
+          <button title="Helps catch a slide as you release steering" id="assist" aria-pressed="true">Steering assist <b>On</b></button>
+          <button id="camera" title="Change camera view">Camera <b>Chase</b></button>
+        </div>
+        <div class="sound" id="mixer">
+          <div class="soundTitle"><h3>Audio</h3>
+            <button id="preview" aria-pressed="false" aria-label="Preview commentary"><svg viewBox="0 0 18 18"><path d="M5 3l10 6-10 6Z"/><path d="M4 4h10v10H4Z"/></svg><span>Preview voice</span></button>
+          </div>
+          <label>Master<input aria-label="Master volume" type="range" id="vol-master" min="0" max="100"><output></output></label>
+          <label>In-game<input aria-label="In-game volume" type="range" id="vol-game" min="0" max="100"><output></output></label>
+          <label>Commentary<input aria-label="Commentary volume" type="range" id="vol-voice" min="0" max="100"><output></output></label>
+          <label>Music<input aria-label="Music volume" type="range" id="vol-music" min="0" max="100"><output></output></label>
+        </div>
+        <div id="picture">
+          <div><h3>Graphics</h3><button id="quality" aria-label="Switch graphics quality" data-level="High"><span>Lite</span><span>High</span></button></div>
+          <div id="qualityNote">Fine detail, shadows and reflections</div>
+        </div>
+      </div>
+      <div id="keys" hidden>
+        <h3>Driving</h3>
+        <dl>
+          <dt>Accelerate</dt><dd>W / ↑</dd><dt>Brake</dt><dd>S / ↓</dd>
+          <dt>Steer</dt><dd>A D / ← →</dd><dt>Handbrake</dt><dd>Space</dd>
+          <dt>Recover (+2 s)</dt><dd>R</dd><dt>Camera</dt><dd>C</dd>
+          <dt>Leaderboard</dt><dd>L</dd><dt>Mute</dt><dd>M</dd><dt>Pause</dt><dd>Esc</dd>
+        </dl>
+        <h3>Linking drifts</h3>
+        <p>Tap the handbrake as you turn. Release it and stay on the gas to hold the slide. Lift or countersteer to catch it. Link corners for a multiplier. Contact costs unbanked points.</p>
+      </div>
+    </div>
     <div id="results"></div>
-    <button id="viewBoard" class="standings">Global leaderboard <span>›</span></button>
-    <div id="settings">
-      <button title="Helps catch a slide as you release steering" id="assist">Steering assist <b>On</b></button>
-      <button id="camera">View <b>Chase</b></button>
-    </div>
-    <div class="sound">
-      <h3>Sound</h3>
-      <div class="track"><svg viewBox="0 0 24 24"><path d="M3 10v4m4-10v16m5-13v10m5-12v14m4-10v6"/></svg> Redline <span>Hakone Radio</span></div>
-      <label>Master<input aria-label="Master volume" type="range" id="vol-master" min="0" max="100"><output></output></label>
-      <label>In-game<input aria-label="In-game volume" type="range" id="vol-game" min="0" max="100"><output></output></label>
-      <label>Commentary<input aria-label="Commentary volume" type="range" id="vol-voice" min="0" max="100"><output></output></label>
-      <label>Music<input aria-label="Music volume" type="range" id="vol-music" min="0" max="100"><output></output></label>
-    </div>
-    <div id="picture"><h3>Picture quality</h3>
-      <button id="quality" aria-label="Switch graphics quality" data-level="High"><span>Lite</span><span>High</span></button>
-      <div id="qualityNote">Fine detail, shadows and reflections</div>
-    </div>
-    <details id="keys">
-      <summary>Controls</summary>
-      <p>W / ↑ &nbsp; Accelerate &emsp; S / ↓ &nbsp; Brake &emsp; A D / ← → &nbsp; Steer<br>Space &nbsp; Handbrake &emsp; R &nbsp; Recover (+2 s) &emsp; C &nbsp; Camera<br>L &nbsp; Leaderboard &emsp; M &nbsp; Mute &emsp; Esc &nbsp; Pause</p>
-      <p>Tap the handbrake as you turn. Release it and stay on the gas to hold the slide. Lift or steer the other way to catch it. Link corners for a multiplier. Contact costs unbanked points.</p>
-    </details>
-    <div id="actions"><button id="resume">Resume</button><button id="restart">Restart run</button></div>
+    <button id="viewBoard" class="standings">Global leaderboard <svg viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0zM6 5H2q0 7 5 7m11-7h4q0 7-5 7M12 15v5m-4 1h8"/></svg></button>
+    <div id="actions"><button id="resume"><svg viewBox="0 0 22 22"><path d="M6 3l12 8-12 8Z" fill="currentColor"/></svg>Resume</button><button id="restart"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 1.5 7"/></svg>Restart run</button></div>
   </section>
 </div>
 <dialog id="board" class="panel" aria-labelledby="rankHeading">
-  <div class="heading"><h2 id="rankHeading">Leaderboard</h2><button id="closeBoard" aria-label="Close leaderboard">×</button></div>
+  <div class="heading"><h2 id="rankHeading">Leaderboard</h2><button id="closeBoard" aria-label="Close leaderboard"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
   <div class="course"><span class="flag"></span> Hakone Pass <span>Global · Top 100</span></div>
   <form id="postRun" hidden>
     <label for="driver">Publish this run to both boards</label>

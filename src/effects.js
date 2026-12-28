@@ -255,7 +255,7 @@ export function effects(scene) {
 
 // A continuous engine model. A six-cylinder four-stroke fires three times per turn.
 export function sound() {
-  const configure = mixControls()
+  const controls = mixControls()
   let radio
   let ctx,
     master,
@@ -293,7 +293,7 @@ export function sound() {
     comp.threshold.value = -16
     comp.ratio.value = 5
     comp.connect(ctx.destination)
-    radio = configure(ctx, comp)
+    radio = controls.connect(ctx, comp)
     master = amp(radio.game)
     const buf = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate)
     const data = buf.getChannelData(0)
@@ -341,9 +341,8 @@ export function sound() {
     stop() {
       if (ctx) ctx.suspend().catch(() => {})
     },
-    mute(value) {
-      radio?.mute(value)
-    },
+    stopPreview: controls.stopPreview,
+    mute: controls.mute,
     reset(recovered) {
       radio?.reset(recovered)
     },

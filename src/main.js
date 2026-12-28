@@ -61,11 +61,32 @@ async function boot() {
     keys.clear()
     document.querySelectorAll('[data-code]').forEach((b) => b.classList.remove('active'))
   }
+  // On a short screen keep the mixer reachable without scrolling past the driving controls.
+  const compact = matchMedia('(max-height: 660px)')
+  function showPage(page) {
+    audio.stopPreview()
+    $('audioPage').hidden = !compact.matches
+    $('setup').hidden = page === 'keys'
+    $('keys').hidden = page !== 'keys'
+    $('settings').hidden = $('picture').hidden = page === 'audio'
+    $('mixer').hidden = compact.matches && page !== 'audio'
+    for (const button of $('pages').children) {
+      button.setAttribute('aria-pressed', String(button.id === page + 'Page'))
+    }
+    $('options').scrollTop = 0
+  }
+  for (const page of ['setup', 'audio', 'keys']) $(page + 'Page').onclick = () => showPage(page)
+  compact.addEventListener('change', () => showPage($('keys').hidden ? 'setup' : 'keys'))
+  function hideMenu() {
+    audio.stopPreview()
+    $('menu').hidden = true
+    $('hud').inert = false
+  }
   function pause() {
     if (mode === 'finish') return
     if (mode === 'pause') {
       mode = p.elapsed ? 'run' : 'ready'
-      $('menu').hidden = true
+      hideMenu()
       prev = performance.now()
       if (enabled) audio.start()
     } else {
@@ -73,10 +94,12 @@ async function boot() {
       mode = 'pause'
       $('menu').hidden = false
       $('resume').hidden = false
-      $('menu').querySelector('h2').textContent = 'Settings'
+      $('menuTitle').textContent = 'Settings'
       document.querySelector('.preferences').classList.remove('done')
       $('viewBoard').firstChild.textContent = 'Global leaderboard '
-      $('keys').hidden = false
+      $('hud').inert = true
+      showPage('setup')
+      $('menuTitle').focus({ preventScroll: true })
       $('results').textContent = ''
       audio.stop()
     }
@@ -95,9 +118,10 @@ async function boot() {
       localStorage.setItem('hakoneBest', Math.max(best, p.points))
     } catch {}
     $('menu').hidden = false
-    $('keys').hidden = true
+    $('hud').inert = true
     $('resume').hidden = true
-    $('menu').querySelector('h2').textContent = 'Run complete'
+    $('menuTitle').textContent = 'Run complete'
+    $('menuTitle').focus({ preventScroll: true })
     $('results').textContent =
       points(p.points) +
       ' PTS   /   ' +
@@ -133,7 +157,7 @@ async function boot() {
     lastHit = 0
     fx.clear()
     mode = recover ? 'run' : 'ready'
-    $('menu').hidden = true
+    hideMenu()
   }
   function mute() {
     enabled = !enabled
@@ -152,19 +176,25 @@ async function boot() {
   }
   function openBoard() {
     const returnToDrive = mode === 'ready' || mode === 'run'
+    audio.stopPreview()
     if (returnToDrive) pause()
     ranks.display(() => {
       if (returnToDrive && !document.hidden) pause()
     })
   }
   $('viewBoard').onclick = $('ranks').onclick = openBoard
+  $('menu').onclick = (e) => {
+    if (e.target === $('menu')) pause()
+  }
   $('dismiss').onclick = pause
   $('pause').onclick = pause
   $('audio').onclick = mute
   $('resume').onclick = pause
   $('restart').onclick = () => reset(false)
   $('assist').onclick = () => {
-    $('assist').lastChild.textContent = (assist = !assist) ? 'On' : 'Off'
+    assist = !assist
+    $('assist').setAttribute('aria-pressed', String(assist))
+    $('assist').lastChild.textContent = assist ? 'On' : 'Off'
   }
   $('quality').onclick = (e) => {
     quality = e.target.tagName === 'SPAN' ? e.target.textContent : quality === 'High' ? 'Lite' : 'High'
@@ -189,8 +219,8 @@ async function boot() {
       return
     }
     if (
-      mode === 'pause' &&
-      ['INPUT', 'BUTTON', 'SUMMARY'].includes(e.target.tagName) &&
+      (mode === 'pause' || mode === 'finish') &&
+      ['INPUT', 'BUTTON'].includes(e.target.tagName) &&
       !['Escape', 'KeyP', 'KeyM', 'KeyC'].includes(e.code)
     )
       return
@@ -210,6 +240,7 @@ async function boot() {
     if (mode === 'run') pause()
   })
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden) audio.stopPreview()
     if (document.hidden && mode === 'run') pause()
   })
   document.querySelectorAll('[data-code]').forEach((b) => {

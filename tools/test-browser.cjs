@@ -26,6 +26,12 @@ async function test() {
         cb = f
         return 1
       }
+      // Observe the actual preview media independently of the suspended engine.
+      const play = HTMLMediaElement.prototype.play
+      HTMLMediaElement.prototype.play = function () {
+        window.lastPreview = this
+        return play.call(this)
+      }
       window.ready = () => !!cb
       window.tick = (n) => {
         for (let i = 0; i < n; i++) {
@@ -72,9 +78,39 @@ async function test() {
     await k.press('Escape')
     await tick(2)
     const paused = await read('time')
+    const waitForDrawer = () =>
+      page.evaluate(() =>
+        Promise.all(
+          document
+            .querySelector('#menu')
+            .getAnimations({ subtree: true })
+            .map((a) => a.finished.then(() => true)),
+        ),
+      )
+    await waitForDrawer()
+    const drawer = await page.locator('.preferences').boundingBox()
+    assert(drawer.x > 640 && Math.abs(drawer.x + drawer.width - 1280) < 1)
+    assert.equal(drawer.height, 720)
+    assert.equal(
+      await page.locator('#pages').evaluate((el) => getComputedStyle(el).fontFamily.includes('Race')),
+      true,
+    )
     await shot('settings')
+    await click('preview')
+    await page.waitForFunction(() => window.lastPreview?.currentTime > 0, null, { polling: 30 })
+    await tick(2)
+    assert.equal(await read('time'), paused)
+    await click('keysPage')
+    assert.equal(await page.evaluate(() => window.lastPreview.paused), true)
+    assert.equal(await page.locator('#keys').isVisible(), true)
+    assert.equal(await page.locator('#vol-voice').isVisible(), false)
+    await shot('controls')
+    await click('setupPage')
+    await page.locator('#vol-voice').fill('0')
+    assert.equal(await page.locator('#preview').isDisabled(), true)
     await page.locator('#vol-voice').fill('38')
     assert.equal(await page.locator('#vol-voice + output').textContent(), '38%')
+    assert.equal(await page.locator('#preview').isEnabled(), true)
     await click('viewBoard')
     await tick(1)
     assert.equal(await page.locator('#board').isVisible(), true)
@@ -151,6 +187,7 @@ async function test() {
     }
     await tick(3)
     await k.up('w')
+    await waitForDrawer()
     await shot('complete')
     const finish = await read('results')
     console.log(finish)
@@ -160,6 +197,22 @@ async function test() {
     await tick(2)
     assert.equal(await read('distance'), '3.55')
     assert.equal(await read('score'), '0')
+    // Landscape phones keep the sound mixer on its own page.
+    await page.setViewportSize({ width: 844, height: 390 })
+    await k.press('Escape')
+    await waitForDrawer()
+    await click('audioPage')
+    const mixer = await page.locator('#mixer').boundingBox()
+    const footer = await page.locator('#viewBoard').boundingBox()
+    assert(mixer.x > 420 && mixer.y + mixer.height <= footer.y + 1)
+    await shot('compact')
+    assert.equal(await page.locator('#preview').isDisabled(), true)
+    await k.press('m')
+    await click('preview')
+    assert.equal(await page.locator('#preview').getAttribute('aria-pressed'), 'true')
+    await click('dismiss')
+    assert.equal(await page.evaluate(() => window.lastPreview.paused), true)
+    assert.equal(await page.locator('#menu').isVisible(), false)
     assert.deepEqual(errors, [])
   } finally {
     await browser.close()

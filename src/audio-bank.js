@@ -15,6 +15,9 @@ import hold3 from '../assets/audio/voice/hold3.mp3'
 import link1 from '../assets/audio/voice/link1.mp3'
 import link2 from '../assets/audio/voice/link2.mp3'
 import link3 from '../assets/audio/voice/link3.mp3'
+import switch1 from '../assets/audio/voice/switch1.mp3'
+import switch2 from '../assets/audio/voice/switch2.mp3'
+import switch3 from '../assets/audio/voice/switch3.mp3'
 import wild1 from '../assets/audio/voice/wild1.mp3'
 import wild2 from '../assets/audio/voice/wild2.mp3'
 import wild3 from '../assets/audio/voice/wild3.mp3'
@@ -42,6 +45,9 @@ export const samples = {
   link1,
   link2,
   link3,
+  switch1,
+  switch2,
+  switch3,
   wild1,
   wild2,
   wild3,

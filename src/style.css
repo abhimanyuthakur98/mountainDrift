@@ -58,7 +58,6 @@ header,
 #nav > div,
 #hints,
 #hints div,
-#settings,
 #actions {
   display: flex;
   align-items: center;
@@ -384,19 +383,14 @@ kbd + kbd {
 #touch {
   display: none;
 }
-#menu,
-#loader {
-  background: rgba(7, 10, 18, 0.56);
-  display: grid;
-  place-items: center;
-  backdrop-filter: blur(11px);
-}
 #menu[hidden],
 #loader[hidden],
 #resume[hidden] {
   display: none;
 }
 #loader {
+  display: grid;
+  place-items: center;
   background: #161820;
   align-content: center;
   text-transform: uppercase;
@@ -412,52 +406,6 @@ kbd + kbd {
 .eyebrow {
   color: var(--red);
   font-size: 0.98em;
-}
-section {
-  padding: 2.45em 2.6em;
-  background: #11131bea;
-  width: min(32em, 94vw);
-  border-top: 3px solid var(--red);
-  max-height: 96vh;
-  overflow-y: auto;
-}
-h2 {
-  font-size: 3.45em;
-  margin: 0.17em 0 0.39em;
-}
-#keys,
-#results {
-  line-height: 1.78;
-}
-p {
-  color: #c0c1ca;
-  font:
-    500 0.86em/1.55 Arial,
-    sans-serif;
-}
-#settings,
-#actions {
-  gap: 0.55em;
-  margin-top: 1.15em;
-}
-#settings button,
-#actions button {
-  padding: 0.69em 0.34em;
-  flex: 1;
-}
-#settings b {
-  color: #ff988a;
-  margin-left: 0.27em;
-}
-#actions button {
-  font-size: 1.24em;
-}
-#resume,
-#resume[hidden] + #restart {
-  background: #ed372a;
-}
-#actions button:hover {
-  filter: brightness(1.2);
 }
 @media (max-width: 840px) {
   :root {
@@ -558,9 +506,6 @@ p {
   #nav {
     bottom: calc(15vw + 28px);
   }
-  section {
-    padding: 1.8em;
-  }
 }
 @media (max-height: 530px) {
   :root {
@@ -570,13 +515,5 @@ p {
   #nav,
   #dial {
     bottom: calc(min(14.8vw, 17vh, 75px) + 6px);
-  }
-  section {
-    font-size: 12px;
-    padding: 1em 1.4em;
-    width: min(43em, 94vw);
-  }
-  h2 {
-    font-size: 2.5em;
   }
 }

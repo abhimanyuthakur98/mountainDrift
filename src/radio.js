@@ -26,7 +26,43 @@ export function musicLoop(ctx, source) {
 }
 export function mixControls() {
   const levels = { master: 85, game: 75, voice: 90, music: 44 }
-  let radio
+  // The game AudioContext is suspended in the drawer. Preview the voice
+  // separately so auditioning a call never restarts the engine or clock.
+  const preview = document.getElementById('preview')
+  const calls = ['legend3', 'wild1', 'switch1', 'legend1']
+  let radio,
+    clip,
+    muted = false,
+    cursor = 0
+  function stopPreview() {
+    clip?.pause()
+    clip = null
+    preview.setAttribute('aria-pressed', 'false')
+    preview.querySelector('span').textContent = 'Preview voice'
+  }
+  function syncPreview() {
+    preview.disabled = muted || !levels.master || !levels.voice
+    if (preview.disabled) stopPreview()
+    if (clip) clip.volume = (levels.master * levels.voice) / 10000
+    preview.title = muted
+      ? 'Unmute the game to preview'
+      : preview.disabled
+        ? 'Raise master and commentary volume to preview'
+        : 'Listen to a drift call'
+  }
+  preview.onclick = () => {
+    if (clip) return stopPreview()
+    const take = new Audio(samples[calls[cursor++ % calls.length]])
+    clip = take
+    syncPreview()
+    preview.setAttribute('aria-pressed', 'true')
+    preview.querySelector('span').textContent = 'Stop preview'
+    const end = () => {
+      if (clip === take) stopPreview()
+    }
+    take.onended = end
+    take.play().catch(end)
+  }
   try {
     const saved = JSON.parse(localStorage.getItem('hakone.audio'))
     for (const name in levels)
@@ -39,6 +75,7 @@ export function mixControls() {
       range.style.setProperty('--level', range.value + '%')
       range.nextElementSibling.value = range.value + '%'
       levels[name] = Number(range.value)
+      syncPreview()
       radio?.apply()
     }
     sync()
@@ -49,7 +86,19 @@ export function mixControls() {
       } catch {}
     }
   }
-  return (ctx, dest) => (radio = makeRadio(ctx, dest, levels))
+  return {
+    connect(ctx, dest) {
+      radio = makeRadio(ctx, dest, levels)
+      radio.mute(muted)
+      return radio
+    },
+    stopPreview,
+    mute(value) {
+      muted = value
+      syncPreview()
+      radio?.mute(value)
+    },
+  }
 }
 
 function makeRadio(ctx, dest, levels) {
@@ -170,7 +219,9 @@ function makeRadio(ctx, dest, levels) {
     streak = 0,
     tier = 0,
     nextCue = 0,
+    nextHold = 0,
     contacts = 0,
+    side = 0,
     song
   function begin(p) {
     active = true
@@ -187,7 +238,8 @@ function makeRadio(ctx, dest, levels) {
       load('impact')
       load('rush')
     }
-    nextCue = p.elapsed + 7
+    nextHold = 0
+    nextCue = p.elapsed + (p.s < 15 ? 5 : 0)
   }
   return {
     game,
@@ -205,7 +257,7 @@ function makeRadio(ctx, dest, levels) {
         ending = false
         half = false
       }
-      streak = tier = 0
+      side = streak = tier = 0
       apply()
     },
     finish() {
@@ -226,21 +278,43 @@ function makeRadio(ctx, dest, levels) {
       previous = p.driftTime
       if (p.contacts > contacts) {
         effect('impact', Math.max(0.3, p.hit * 0.85))
-        if (streak > 2.2 && p.elapsed > nextCue) say('lost')
+        if (streak > 2.2 && !busy && p.elapsed >= nextCue) {
+          say('lost')
+          nextCue = p.elapsed + 4.5
+        }
         contacts = p.contacts
       }
       if (p.bank <= 0) {
-        streak = tier = 0
+        side = streak = tier = 0
         return
       }
+      // The physics keeps the last scoring side through the grace period.
+      const switched = p.link > 0 && side && p.side !== side
+      side = p.side
       streak += increment
-      const level = streak >= 7 ? 4 : streak >= 4 ? 3 : streak >= 2 ? 2 : streak >= 0.85 ? 1 : 0
-      if (level > tier && increment > 0 && !busy && p.elapsed >= nextCue) {
+      if (increment <= 0 || busy || p.elapsed < nextCue) return
+      // A full string of linked corners deserves the same call as a long slide.
+      const level =
+        streak >= 5.5 || p.combo >= 5
+          ? 4
+          : streak >= 3.2 || p.combo >= 4
+            ? 3
+            : streak >= 1.8
+              ? 2
+              : streak >= 0.85
+                ? 1
+                : 0
+      if (switched && level < 3) {
+        say('switch')
+      } else if (level > tier) {
+        // Leave space for a bigger call instead of repeating 'hold' at every bend.
+        if (level === 1 && p.elapsed < nextHold) return
+        if (level === 1) nextHold = p.elapsed + 14
         if (level >= 3 && tier < 3) effect('rush', 0.22)
         say(['', 'hold', 'link', 'wild', 'legend'][level])
-        tier = level
-        nextCue = p.elapsed + (level >= 3 ? 4 : 3.4)
-      }
+      } else return
+      tier = level
+      nextCue = p.elapsed + (level >= 3 ? 3.8 : 3)
     },
   }
 }
