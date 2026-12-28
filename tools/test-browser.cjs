@@ -34,7 +34,10 @@ async function test() {
         }
       }
     })
-    await page.goto(pathToFileURL(path.resolve('index.html')).href)
+    const response = await page.goto(process.env.GAME_URL || pathToFileURL(path.resolve('index.html')).href, {
+      timeout: 90000,
+    })
+    if (process.env.GAME_URL) assert(response?.ok(), 'Game URL did not return a successful response')
     await page.waitForFunction(() => window.ready(), null, { polling: 50 })
     const tick = (n) => page.evaluate((n) => tick(n), n)
     const read = (id) => page.evaluate((id) => document.getElementById(id).innerText, id)

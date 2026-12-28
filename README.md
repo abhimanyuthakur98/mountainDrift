@@ -1,5 +1,7 @@
 # Mountain Drift · Hakone Pass
 
+[**Play Mountain Drift in your browser**](https://abhimanyuthakur98.github.io/mountainDrift/)
+
 Open [index.html](index.html) in Chrome or Edge with WebGL 2 enabled. The file includes the car, course, textures, fonts, shaders and sound synthesis. You can copy this one file to play offline. No server, login or package installation is needed.
 
 ![Drifting through the first right-hand bend](preview.jpg)
@@ -43,6 +45,8 @@ The overhead sequence near **5:20** informed the quick initial rotation, the sha
 - The [artwork notes](assets/ARTWORK.md) include the built-in image generation prompts and saved texture paths. Three.js r180 and Barlow Condensed are bundled under their [MIT](vendor/THREE-LICENSE.txt) and [OFL](vendor/BARLOW-LICENSE.txt) licenses.
 
 ## Development
+
+Each push to `main` triggers the [Pages workflow](https://github.com/abhimanyuthakur98/mountainDrift/actions/workflows/pages.yml). It installs dependencies from the lockfile, runs the driving tests, rebuilds the game from source, and publishes the standalone page and share preview. If a test or build fails, the previous game stays live. Set `GAME_URL` to the live link to run the browser test against the deployment.
 
 Use Node 22 or newer. Edit the files in `src/` and rebuild the standalone page with `node build.mjs`. The build accepts a path to esbuild in the `ESBUILD` environment variable, a workspace copy at `.work/package/esbuild.exe`, or the esbuild package installed by `npm install`.
 
