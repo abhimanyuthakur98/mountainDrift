@@ -1,342 +1,145 @@
-import { T, paint, basic, texture, mesh, box, cylinder, beam, batch, surface, glow } from './mesh.js'
-import { nose, exhaust } from './front.js'
-import { wheels } from './wheels.js'
-import { lacquer, tail, line, sheet } from './coachwork.js'
-import { RoundedBoxGeometry } from '../vendor/RoundedBoxGeometry.js'
+import { T, paint, basic, texture, mesh, cylinder, box, batch, glow } from './mesh.js'
+import { lighting, exhaust } from './front.js'
+import { lacquer, rearLens } from './coachwork.js'
+import r34 from '../assets/cars/r34.car'
+import fdUrl from '../assets/cars/fd.car'
 
-export function skyline(probe) {
-  const root = new T.Group(),
-    body = new T.Group()
-  root.add(body)
-  const pearl = lacquer(probe)
-  const carbon = paint(0x151820, 0.33, 0.35)
-  const chrome = paint(0xe3e2dc, 0.215, 0.91)
-  const alloy = paint(0x838483, 0.28, 0.83),
-    black = paint(0x080a11, 0.55)
-  const glass = lacquer(probe, true)
-  const tint = lacquer(probe, true)
-  tint.transparent = true
-  tint.opacity = 0.67
-  tint.depthWrite = false
-  tint.forceSinglePass = true
-  const seam = paint(0x33323a, 0.47)
-  const red = paint(0x750309, 0.28, 0.32, { emissive: 0x900004, emissiveIntensity: 0.4 })
-  const tailGlow = glow()
-  function round(mat, x, y, z, w, h, d, r = 0.024) {
-    return mesh(body, new RoundedBoxGeometry(w, h, d, 3, r), mat, x, y, z)
-  }
-  function disk(mat, x, y, z, r, depth = 0.012) {
-    let o = cylinder(body, mat, x, y, z, r, depth, 48)
-    o.rotation.x = Math.PI / 2
-    return o
-  }
-  function loop(mat, x, y, z, r, tube) {
-    return mesh(body, new T.TorusGeometry(r, tube, 8, 44), mat, x, y, z)
-  }
-  function patch(mat, pts) {
-    mat.side = T.DoubleSide
-    return mesh(body, surface(pts.flat(), [0, 1, 2, 0, 2, 3]), mat)
-  }
-  function label(x, y, z, w, h, draw) {
-    const map = texture(512, Math.round((512 * h) / w), draw)
-    return mesh(
-      body,
-      new T.PlaneGeometry(w, h),
-      basic(0xffffff, { map, transparent: true }),
-      x,
-      y,
-      z,
-      false,
-    )
-  }
-  // Loft a softly creased shoulder, flared over the two axles.
-  let pts = [],
-    idx = []
-  const axles = [-1.345, 1.317]
-  const tireArch = (z) => Math.min(...axles.map((a) => Math.abs(z - a)))
-  const width = (z) =>
-    0.906 +
-    0.055 * Math.exp(-(tireArch(z) ** 2) / 0.32) -
-    0.019 * Math.max(0, (Math.abs(z) - 1.84) * 2) ** 2
-  const belt = (z) => 1.002 + 0.048 * z - 0.072 * Math.max(0, Math.abs(z) - 1.76)
-  for (let i = 0; i <= 144; i++) {
-    const z = -2.244 + (i * 4.335) / 144,
-      w = width(z),
-      h = belt(z),
-      dist = tireArch(z)
-    const edge = dist < 0.376 ? 0.337 + Math.sqrt(0.376 ** 2 - dist ** 2) : 0.185
-    let strip = [
-      [w - 0.035, edge],
-      [w - 0.006, Math.max(edge + 0.006, 0.246)],
-      [w + 0.006, Math.max(edge + 0.009, 0.41)],
-      [w + 0.002, Math.max(edge + 0.013, 0.65)],
-      [w + 0.005, 0.74],
-      [w + 0.007, 0.777],
-      [w - 0.001, 0.805],
-      [w - 0.012, h - 0.088],
-      [w - 0.034, h - 0.027],
-      [w - 0.071, h],
-      [w - 0.21, h + 0.015],
-    ]
-    strip = [...strip.map(([x, y]) => [-x, y]), ...strip.slice().reverse()]
-    for (let j = 0; j < strip.length; j++) {
-      const n = pts.length / 3
-      pts.push(...strip[j], z)
-      const prev = n - strip.length
-      if (i && j) idx.push(prev - 1, n - 1, n, prev - 1, n, prev)
+export const garage = {
+  r34: { name: 'Nissan Skyline GT-R', badge: 'R34', file: r34 },
+  fd: { name: 'Mazda RX-7', badge: 'FD', file: fdUrl },
+}
+
+// See tools/pack-car.mjs. Inflate once when selected and keep the other
+// chassis out of all rendering passes, including the reflection cameras.
+export async function loadPanels(id) {
+  const url = garage[id].file
+  const res = await fetch(url)
+  if (!res.ok) throw Error('Car download failed')
+  const buf = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+  const bytes = new DataView(buf).getUint32(0, true)
+  const parts = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, bytes)))
+  let offset = 4 + bytes + (bytes % 2)
+  return parts.map(([name, pivot, n, count]) => {
+    const geo = new T.BufferGeometry()
+    const packed = new Int16Array(buf, offset, n * 3)
+    const pos = Float32Array.from(packed, (v) => v / 8192)
+    offset += n * 6
+    geo.setAttribute('position', new T.BufferAttribute(pos, 3))
+    geo.setIndex(new T.BufferAttribute(new Uint16Array(buf, offset, count), 1))
+    offset += count * 2
+    geo.setAttribute('normal', new T.BufferAttribute(new Int8Array(buf, offset, n * 3), 3, true))
+    offset += 3 * n + (n % 2)
+    if (name === 'tail' || name === 'mesh') {
+      const uv = []
+      for (let i = 0; i < pos.length; i += 3) {
+        const x = Math.abs(pos[i]),
+          y = pos[i + 1]
+        if (name === 'tail') {
+          const outer = x > 0.527
+          const r = outer ? 0.193 : 0.157
+          uv.push(0.5 + (x - (outer ? 0.621 : 0.446)) / r, 0.5 + (y - 0.849) / r)
+        } else uv.push(x * 6, y * 6)
+      }
+      geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
     }
-  }
-  mesh(body, surface(pts, idx), pearl)
-  pearl.side = T.DoubleSide
-  box(body, black, 0, 0.435, 0, 1.6, 0.5, 4.27)
-  box(body, carbon, 0, 0.205, 0.04, 1.43, 0.08, 4.14)
-  // A dark liner closes each wheel opening even under full counter-lock.
-  for (const a of axles)
-    for (const side of [-1, 1]) {
-      sheet(body, black, 28, 1, (t, f) => [
-        side * (0.57 + 0.346 * f),
-        0.345 + 0.397 * Math.sin(t * Math.PI),
-        a + 0.397 * Math.cos(t * Math.PI),
-      ])
-    }
-  // Front/rear aero, bonnet and boot shut lines
-  const headlights = nose({ body, pearl, carbon, chrome, black, seam, alloy, round, disk, loop })
-  black.side = T.DoubleSide
-  // Cabin under the tinted side glass. The high belt hides the lower seats.
-  const suede = paint(0x252731, 0.88)
-  round(black, 0, 1.009, 0.061, 1.567, 0.067, 1.927)
-  round(suede, 0, 1.014, -0.793, 1.463, 0.123, 0.334)
-  round(black, 0, 1.303, -0.521, 0.237, 0.058, 0.057, 0.014)
-  beam(body, black, [0, 1.32, -0.506], [0, 1.381, -0.452], 0.017)
-  loop(carbon, 0.397, 1.029, -0.537, 0.147, 0.015).rotation.x = -0.32
-  disk(black, 0.397, 1.032, -0.537, 0.057, 0.087)
-  for (const d of [-1, 1]) {
-    const x = 0.389 * d
-    round(suede, x, 1.083, 0.318, 0.47, 0.284, 0.14, 0.053).rotation.x = 0.187
-    round(black, x, 1.236, 0.366, 0.289, 0.158, 0.117, 0.052).rotation.x = 0.147
-    for (const side of [-1, 1]) {
-      round(black, x + 0.207 * side, 1.079, 0.228, 0.101, 0.197, 0.19, 0.046)
-      beam(body, red, [x + side * 0.105, 1.184, 0.282], [x + side * 0.14, 1.043, 0.175], 0.034, 0.014)
-    }
-  }
-  const lamps = tail({
-    body,
-    pearl,
-    glass,
-    black,
-    carbon,
-    alloy,
-    chrome,
-    seam,
-    red,
-    round,
-    disk,
-    loop,
-    label,
+    return { name, pivot, geo }
   })
+}
+
+function finishes(probe, fd) {
+  const enamel = lacquer(probe)
+  enamel.color.setHex(fd ? 0xffb00c : 0x0848ae)
+  enamel.roughness = 0.235
+  enamel.metalness = fd ? 0.37 : 0.45
+  const grille = texture(128, 128, (c) => {
+    c.fillStyle = '#101018'
+    c.fillRect(0, 0, 128, 128)
+    c.strokeStyle = '#47434a'
+    c.lineWidth = 1.8
+    for (let i = -128; i < 256; i += 16) {
+      c.beginPath()
+      c.moveTo(i, 0)
+      c.lineTo(i + 128, 128)
+      c.moveTo(i + 128, 0)
+      c.lineTo(i, 128)
+      c.stroke()
+    }
+  })
+  grille.wrapS = grille.wrapT = T.RepeatWrapping
+  return {
+    paint: enamel,
+    glass: lacquer(probe, true),
+    trim: paint(0x141519, 0.52, 0.15),
+    chrome: paint(0xe5e1dc, 0.2, 0.86),
+    silver: paint(0x373b42, 0.34, 0.68),
+    marker: paint(0xff8a23, 0.21, 0.22, { emissive: 0x471200 }),
+    cover: paint(0x9fbed4, 0.08, 0.43, { transparent: true, opacity: 0.22, depthWrite: false }),
+    smoke: paint(0x330207, 0.16, 0.25, { transparent: true, opacity: 0.38, depthWrite: false }),
+    red: paint(0xa50409, 0.2, 0.23, { emissive: 0xff130d }),
+    tail: rearLens(),
+    optic: paint(0xc6d6df, 0.13, 0.6, { emissive: 0xb4deff }),
+    mesh: paint(0xffffff, 0.57, 0.36, { map: grille }),
+    rubber: paint(0x19181b, 0.77, 0.03),
+    alloy: paint(fd ? 0xd4cfc1 : 0xb2b5bb, 0.245, 0.76),
+    rotor: paint(0x474749, 0.49, 0.47),
+  }
+}
+
+export function makeCar(probe, id, parts) {
+  const fd = id === 'fd'
+  const root = new T.Group(),
+    body = new T.Group(),
+    tires = new Map()
+  root.add(body)
+  const mats = finishes(probe, fd)
+  for (const { geo, name, pivot: coords } of parts) {
+    let parent = body
+    if (coords) {
+      const key = coords.join()
+      if (!tires.has(key)) {
+        const pivot = new T.Group(),
+          tire = new T.Group()
+        pivot.position.set(...coords)
+        pivot.add(tire)
+        root.add(pivot)
+        tires.set(key, { pivot, tire, front: coords[2] < 0 })
+      }
+      parent = tires.get(key).tire
+    }
+    const m = mesh(parent, geo, mats[name])
+    m.castShadow = !m.material.transparent
+  }
+  // Projector lenses sit inside the glass. The RX-7 uses the lower lamps.
   for (const d of [-1, 1]) {
-    round(pearl, d * 0.91, 0.195, 0, 0.123, 0.149, 1.962, 0.03)
-    round(carbon, d * 0.931, 0.133, 0, 0.124, 0.047, 2.01)
-    for (const a of axles) {
-      for (let j = 0; j < 22; j++) {
-        const edge = (i) => [
-          d * (width(a + 0.379 * Math.cos(i)) + 0.003),
-          0.336 + 0.378 * Math.sin(i),
-          a + 0.379 * Math.cos(i),
-        ]
-        beam(body, carbon, edge((j * Math.PI) / 22), edge(((j + 1) * Math.PI) / 22), 0.017, 0.016)
+    const lens = mesh(
+      body,
+      new T.SphereGeometry(fd ? 0.042 : 0.049, 24, 12),
+      mats.optic,
+      d * (fd ? 0.612 : 0.488),
+      fd ? 0.541 : 0.655,
+      fd ? -2.031 : -2.109,
+    )
+    lens.scale.z = 0.42
+    lens.rotation.y = -d * 0.38
+    if (fd) {
+      for (const [x, z] of [
+        [0.49, 2.013],
+        [0.604, 1.974],
+      ]) {
+        const light = mesh(body, new T.CircleGeometry(0.047, 32), mats.tail, x * d, 0.784, z)
+        light.rotation.y = 0.32 * d
+      }
+    } else {
+      const hub = new T.CylinderGeometry(0.021, 0.012, 0.025, 12)
+      hub.rotateZ(Math.PI / 2)
+      for (const { tire, pivot } of tires.values()) {
+        if (Math.sign(pivot.position.x) !== d) continue
+        mesh(tire, hub, mats.trim, d * 0.175)
       }
     }
-    // Curved arch bead, air intake, and subtle coach line.
-    for (const a of axles) {
-      const arch = Array.from({ length: 25 }, (_, j) => {
-        const th = (Math.PI * j) / 24,
-          z = a + 0.386 * Math.cos(th)
-        return [d * (width(z) + 0.003), 0.342 + 0.386 * Math.sin(th), z]
-      })
-      line(body, pearl, arch, 0.012)
-    }
-    line(
-      body,
-      seam,
-      [
-        [d * 0.936, 0.237, -0.89],
-        [d * 0.921, 0.452, -0.871],
-        [d * 0.914, 0.784, -0.843],
-        [d * 0.885, 0.96, -0.822],
-      ],
-      0.0045,
-    )
-    line(
-      body,
-      seam,
-      [
-        [d * 0.923, 0.263, 0.453],
-        [d * 0.918, 0.442, 0.452],
-        [d * 0.918, 0.745, 0.436],
-        [d * 0.889, 1.01, 0.41],
-      ],
-      0.0045,
-    )
-    round(carbon, d * 0.925, 0.474, 0.751, 0.022, 0.098, 0.179, 0.009).rotation.x = -0.24
-    round(pearl, d * 0.932, 0.487, 0.742, 0.019, 0.013, 0.154, 0.003).rotation.x = -0.24
-    line(
-      body,
-      carbon,
-      [
-        [d * 0.953, 0.143, -0.944],
-        [d * 0.962, 0.139, -0.42],
-        [d * 0.963, 0.144, 0.7],
-        [d * 0.953, 0.16, 0.95],
-      ],
-      0.02,
-    )
-    // Sculpted C pillars and side windows
-    const lowerFront = [d * 0.832, 0.969, -1.055],
-      topFront = [d * 0.648, 1.356, -0.394]
-    const topRear = [d * 0.672, 1.362, 0.64],
-      lowerRear = [d * 0.839, 1.067, 1.53]
-    sheet(body, tint, 16, 8, (u, t) => {
-      const x =
-        (1 - u) * (lowerFront[0] * (1 - t) + topFront[0] * t) +
-        u * (lowerRear[0] * (1 - t) + topRear[0] * t)
-      return [
-        x + d * 0.032 * Math.sin(Math.PI * t),
-        0.965 + 0.097 * u + t * (0.391 - 0.09 * u),
-        (-1.06 + 2.595 * u) * (1 - t) + (-0.394 + 1.034 * u) * t,
-      ]
-    })
-    patch(pearl, [[d * 0.687, 1.371, 0.521], topRear, [d * 0.858, 1.067, 1.634], [d * 0.847, 1.053, 1.19]])
-    line(
-      body,
-      carbon,
-      [
-        [d * 0.844, 0.968, -1.064],
-        [d * 0.726, 1.009, -1.022],
-        [0, 1.012, -1.021],
-      ],
-      0.011,
-    )
-    line(
-      body,
-      pearl,
-      [
-        [d * 0.845, 0.964, -1.068],
-        [d * 0.769, 1.174, -0.743],
-        [d * 0.666, 1.356, -0.398],
-        [d * 0.665, 1.37, -0.238],
-        [d * 0.684, 1.369, 0.62],
-      ],
-      0.026,
-    )
-    beam(body, pearl, lowerFront, topFront, 0.058, 0.05)
-    beam(body, pearl, topRear, lowerRear, 0.096, 0.085)
-    beam(body, carbon, [d * 0.684, 1.362, 0.314], [d * 0.847, 1.026, 0.372], 0.068, 0.055)
-    beam(body, carbon, lowerFront, lowerRear, 0.024, 0.026)
-    line(
-      body,
-      seam,
-      [
-        [d * 0.94, 0.214, -0.882],
-        [d * 0.95, 0.209, -0.435],
-        [d * 0.95, 0.209, 0.137],
-        [d * 0.94, 0.214, 0.431],
-      ],
-      0.003,
-    )
-    round(chrome, d * 0.951, 0.758, -1.109, 0.017, 0.028, 0.119, 0.007)
-    round(red, d * 0.962, 0.759, -1.139, 0.01, 0.021, 0.046, 0.004)
-    round(carbon, d * 0.928, 0.891, 0.277, 0.023, 0.045, 0.155, 0.01)
-    beam(body, carbon, [d * 0.81, 1, -0.796], [d * 0.985, 1.059, -0.746], 0.051)
-    round(pearl, d * 1.041, 1.083, -0.742, 0.213, 0.118, 0.151, 0.046)
-    round(chrome, d * 0.946, 0.895, 0.266, 0.014, 0.017, 0.126, 0.007)
-    round(carbon, d * 1.045, 1.08, -0.683, 0.185, 0.095, 0.048)
-    line(body, carbon, [lowerFront, topFront, topRear, lowerRear], 0.015)
   }
-  sheet(body, pearl, 28, 12, (u, t) => {
-    const x = 2 * u - 1
-    return [
-      x * (0.662 + t * 0.025),
-      1.359 + 0.05 * (1 - x * x) + 0.017 * Math.sin(Math.PI * t),
-      -0.409 + 1.087 * t,
-    ]
-  })
-  sheet(body, tint, 32, 16, (u, t) => {
-    const x = u * 2 - 1
-    return [
-      x * (0.825 - 0.167 * t),
-      0.973 + 0.388 * t + (0.026 + 0.022 * t) * (1 - x * x),
-      -1.081 + 0.687 * t - 0.026 * Math.sin(t * Math.PI),
-    ]
-  })
-  line(
-    body,
-    carbon,
-    Array.from({ length: 25 }, (_, i) => {
-      const x = i / 12 - 1
-      return [0.66 * x, 1.366 + 0.048 * (1 - x * x), -0.402]
-    }),
-    0.009,
-  )
-  const windshield = (u, t) => {
-    const x = u * 2 - 1
-    return [
-      x * (0.668 + 0.151 * t),
-      1.366 - 0.306 * t + 0.039 * (1 - x * x) + 0.016 * Math.sin(Math.PI * t),
-      0.671 + t * 0.919 + 0.05 * t * (1 - x * x),
-    ]
-  }
-  sheet(body, glass, 32, 24, windshield)
-  for (let i = 0; i <= 14; i++) {
-    const t = i / 14
-    const points = Array.from({ length: 9 }, (_, k) => {
-      const p = windshield(k / 8, t)
-      p[1] += 0.002
-      return p
-    })
-    line(body, carbon, points, i === 0 || i === 14 ? 0.012 : 0.00084)
-  }
-  line(
-    body,
-    carbon,
-    [
-      [-0.09, 1.139, 1.566],
-      [0.05, 1.15, 1.524],
-      [0.314, 1.145, 1.507],
-      [0.507, 1.135, 1.493],
-    ],
-    0.012,
-  )
-  round(carbon, -0.09, 1.136, 1.555, 0.058, 0.041, 0.054)
-  // Rear badging and embossed Japanese plate
-  loop(chrome, 0, 0.976, 2.256, 0.052, 0.007)
-  box(body, chrome, 0, 0.976, 2.255, 0.126, 0.021, 0.016)
-  label(0, 0.976, 2.265, 0.113, 0.021, (c, w, h) => {
-    c.fillStyle = '#171723'
-    c.font = 'bold 92px Arial'
-    c.textAlign = 'center'
-    c.fillText('NISSAN', w / 2, 82)
-  })
-  label(0, 0.862, 2.254, 0.61, 0.057, (c, w, h) => {
-    c.fillStyle = '#606169'
-    c.font = 'bold 36px Arial'
-    c.textAlign = 'center'
-    c.fillText('S   K   Y   L   I   N   E', w / 2, 37)
-  })
-  label(0.31, 0.971, 2.257, 0.101, 0.105, (c, w, h) => {
-    c.textAlign = 'center'
-    c.font = '900 220px Arial'
-    c.lineWidth = 25
-    c.strokeStyle = '#454249'
-    c.strokeText('GT', w / 2, 180)
-    c.fillStyle = '#dedde3'
-    c.fillText('GT', w / 2, 180)
-    c.font = 'italic 1000 430px Arial'
-    c.strokeText('R', 238, 495)
-    c.fillStyle = '#d91626'
-    c.fillText('R', 238, 495)
-  })
-  label(0, 0.529, 2.197, 0.451, 0.224, (c, w, h) => {
+  const tailGlow = glow()
+  const plate = texture(512, 256, (c, w, h) => {
     c.fillStyle = '#f7f6e9'
     c.fillRect(0, 0, w, h)
     c.fillStyle = '#193825'
@@ -346,15 +149,31 @@ export function skyline(probe) {
     c.font = 'bold 55px "Yu Gothic",sans-serif'
     c.fillText('す', 54, 185)
     c.font = 'bold 139px Arial'
-    c.fillText('34-00', 287, 219)
+    c.fillText(fd ? '07-77' : '34-00', 287, 219)
     for (const x of [75, 437]) {
       c.beginPath()
       c.arc(x, 47, 11, 0, 7)
       c.fill()
     }
   })
+  const plateZ = fd ? 2.183 : 2.308,
+    plateY = fd ? 0.52 : 0.534
+  box(body, mats.trim, 0, plateY, plateZ - 0.034, 0.405, 0.208, 0.066)
+  mesh(
+    body,
+    new T.PlaneGeometry(0.39, 0.195),
+    paint(0xffffff, 0.41, 0.17, { map: plate, emissiveMap: plate, emissive: 0x484844 }),
+    0,
+    plateY,
+    plateZ,
+  )
+  const tip = fd ? [0.516, 0.302, 2.179] : [-0.425, 0.289, 2.297]
+  const [x, y, z] = tip
+  cylinder(body, mats.chrome, x, y, z - 0.147, 0.082, 0.29, 40).rotation.x = Math.PI / 2
+  cylinder(body, mats.trim, x, y, z - 0.002, 0.075, 0.01, 40).rotation.x = Math.PI / 2
+  mesh(body, new T.TorusGeometry(0.079, 0.006, 6, 40), mats.chrome, x, y, z)
   batch(body)
-  const tires = wheels(root, axles, chrome, black, carbon)
+  const headlights = lighting(body, mats, fd)
   const spill = basic(0xff1208, {
     map: tailGlow,
     blending: T.AdditiveBlending,
@@ -386,20 +205,19 @@ export function skyline(probe) {
   )
   shade.rotation.x = -Math.PI / 2
   shade.renderOrder = -2
-  const backfire = exhaust(body)
+  const backfire = exhaust(body, tip)
   return {
     root,
     body,
     lamps: headlights.lamps,
     update(p, rig, lights = true) {
-      headlights.update(lights)
+      headlights.update(lights, p)
       body.rotation.z = p.roll
       body.rotation.x = p.pitch
-      for (const t of tires) {
+      for (const t of tires.values()) {
         if (t.front) t.pivot.rotation.y = -p.rack
         t.tire.rotation.x = t.front ? rig.front : rig.rear
       }
-      lamps(p)
       spill.opacity = 0.046 + 0.26 * p.brake
       backfire(p)
       // Keep real lights in the bumper view where the body is hidden.

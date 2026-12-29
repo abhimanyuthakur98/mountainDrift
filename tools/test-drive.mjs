@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { at, length, spawn, step, settle, corners, halfWidth } from '../src/drive.js'
+import { at, length, spawn, step, settle, corners, halfWidth, tracks, selectTrack } from '../src/drive.js'
 const run = (p, n, steer = 0, hand = false, gas = 1, brake = 0) => {
   for (let i = 0; i < n; i++) step(p, { gas, brake, steer, hand }, 1 / 120)
 }
@@ -56,29 +56,41 @@ linked.speed = 20
 run(linked, 38, 1, true)
 run(linked, 58, -1, true)
 assert(linked.link > 0 && linked.driftTime > 0)
-for (const assist of [true, false]) {
-  const p = spawn()
-  let steer = 0
-  for (let i = 0; i < 120 * 210 && p.s < length; i++) {
-    // A simple keyboard driver. Sample the bend ahead every 150 ms.
-    const target = at(p.s + p.speed * 0.44).k * p.speed - (p.offset * 0.09 + p.dir * 1.62)
-    if (i % 18 === 0) steer = Math.abs(target) > 0.26 ? Math.sign(target) : 0
-    const brake = p.speed > 24 && Math.abs(at(p.s + 30).k) > 0.019
-    step(p, { steer, gas: +!brake, brake: +brake, hand: false }, 1 / 120, assist)
-    assert(Math.abs(p.offset) < halfWidth)
-    assert(Number.isFinite(p.dir + p.s + p.speed + p.bank))
+for (const track of Object.values(tracks)) {
+  selectTrack(track.id)
+  console.log(track.name, length, corners.length, Math.round(-at(length).y))
+  for (let i = 0; i < length; i += 5) {
+    const a = at(i)
+    for (let j = i + 50; j < length; j += 5) {
+      const b = at(j)
+      assert(Math.hypot(a.x - b.x, a.z - b.z) > 25, 'Overlapping roads at ' + i + ' and ' + j)
+    }
   }
-  settle(p)
-  console.log({
-    assist,
-    finish: p.s,
-    time: p.elapsed,
-    points: p.points,
-    combo: p.bestCombo,
-    contacts: p.contacts,
-  })
-  assert(p.s >= length && p.points > 10000)
+  for (const assist of [true, false]) {
+    const p = spawn()
+    let steer = 0
+    for (let i = 0; i < 120 * 210 && p.s < length; i++) {
+      // A simple keyboard driver. Sample the bend ahead every 150 ms.
+      const target = at(p.s + p.speed * 0.44).k * p.speed - (p.offset * 0.09 + p.dir * 1.62)
+      if (i % 18 === 0) steer = Math.abs(target) > 0.26 ? Math.sign(target) : 0
+      const brake = p.speed > 24 && Math.abs(at(p.s + 30).k) > 0.019
+      step(p, { steer, gas: +!brake, brake: +brake, hand: false }, 1 / 120, assist)
+      assert(Math.abs(p.offset) < halfWidth)
+      assert(Number.isFinite(p.dir + p.s + p.speed + p.bank))
+    }
+    settle(p)
+    console.log({
+      assist,
+      finish: p.s,
+      time: p.elapsed,
+      points: p.points,
+      combo: p.bestCombo,
+      contacts: p.contacts,
+    })
+    assert(p.s >= length && p.points > 10000)
+  }
 }
+selectTrack('hakone-1')
 const coast = spawn()
 while (coast.s < length && coast.elapsed < 240) run(coast, 120)
 console.log('No steering', coast.elapsed, coast.contacts, coast.points)

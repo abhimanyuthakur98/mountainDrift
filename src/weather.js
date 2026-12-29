@@ -3,6 +3,7 @@ import { random } from './drive.js'
 
 // Shared by the horizon, reflected horizon, fog, road and sprayed water.
 export const weather = {
+  spring: { value: 0 },
   night: { value: 0 },
   rain: { value: 0 },
   clock: { value: 0 },

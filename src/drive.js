@@ -8,75 +8,128 @@ export function random(seed = 42) {
 }
 
 // Centreline integrated at 1 m spacing. Each turn includes a smooth entry and exit.
-export const corners = []
-const path = []
-let distance = 0,
-  heading = 0,
-  x = 0,
-  z = 0,
-  y = 0
-export function grade(s) {
-  return 0.077 + 0.021 * Math.cos(s * 0.011) + 0.021 * Math.sin(s * 0.028)
-}
-function section(length, degrees = 0) {
-  const blend = Math.min(18, Math.floor(length / 4))
-  if (degrees)
-    corners.push({ start: distance, length, degrees, radius: (length - blend) / Math.abs(degrees * rad) })
-  for (let n = 0; n < length; n++, distance++) {
-    const k =
-      ((degrees * rad) / (length - blend)) * Math.min(1, (n + 0.5) / blend, (length - n - 0.5) / blend)
-    path.push({ x, y, z, a: heading, k })
-    heading += k / 2
-    x += Math.sin(heading)
-    z -= Math.cos(heading)
-    y -= grade(distance)
-    heading += k / 2
+function buildTrack(id, name, jp, grade, sections, runout) {
+  const corners = []
+  const path = []
+  let distance = 0,
+    heading = 0,
+    x = 0,
+    z = 0,
+    y = 0
+
+  function section(length, degrees = 0) {
+    const blend = Math.min(18, Math.floor(length / 4))
+    if (degrees)
+      corners.push({ start: distance, length, degrees, radius: (length - blend) / Math.abs(degrees * rad) })
+    for (let n = 0; n < length; n++, distance++) {
+      const k =
+        ((degrees * rad) / (length - blend)) * Math.min(1, (n + 0.5) / blend, (length - n - 0.5) / blend)
+      path.push({ x, y, z, a: heading, k })
+      heading += k / 2
+      x += Math.sin(heading)
+      z -= Math.cos(heading)
+      y -= grade(distance)
+      heading += k / 2
+    }
   }
-}
-for (const [straight, length, angle] of [
-  [12, 103, 68],
-  [52, 108, -106],
-  [48, 84, 49],
-  [36, 74, 59],
-  [73, 114, -148],
-  [101, 103, 139],
-  [67, 79, -71],
-  [7, 85, -69],
-  [118, 119, 151],
-  [62, 84, -55],
-  [12, 68, -52],
-  [45, 63, 65],
-  [87, 120, -120],
-  [65, 108, 144],
-  [111, 121, -153],
-  [32, 74, 60],
-  [4, 73, 62],
-  [90, 107, -132],
-  [80, 119, 151],
-  [113, 143, -102],
-  [27, 88, 68],
-  [55, 98, -81],
-]) {
-  section(straight)
-  section(length, angle)
-}
-section(118)
-export const length = distance
-section(180)
-export function at(s, offset = 0, h = 0) {
-  s = Math.min(s, path.length - 2)
-  let i = Math.max(Math.floor(s), 0),
-    t = Math.max(s - i, 0)
-  const p = path[i],
-    q = path[i + 1],
-    a = mix(p.a, q.a, t)
-  return {
-    x: mix(p.x, q.x, t) + Math.cos(a) * offset,
-    y: mix(p.y, q.y, t) + h - Math.min(s, 0) * grade(0),
-    z: mix(p.z, q.z, t) + Math.sin(a) * offset - Math.min(s, 0),
-    a,
-    k: p.k,
+  for (const [straight, length, angle] of sections) {
+    section(straight)
+    section(length, angle)
   }
+  section(runout)
+  const length = distance
+  section(180)
+  function at(s, offset = 0, h = 0) {
+    s = Math.min(s, path.length - 2)
+    let i = Math.max(Math.floor(s), 0),
+      t = Math.max(s - i, 0)
+    const p = path[i],
+      q = path[i + 1],
+      a = mix(p.a, q.a, t)
+    return {
+      x: mix(p.x, q.x, t) + Math.cos(a) * offset,
+      y: mix(p.y, q.y, t) + h - Math.min(s, 0) * grade(0),
+      z: mix(p.z, q.z, t) + Math.sin(a) * offset - Math.min(s, 0),
+      a,
+      k: p.k,
+    }
+  }
+
+  return { id, name, jp, grade, corners, path, length, at }
+}
+
+export const tracks = {
+  'hakone-1': buildTrack(
+    'hakone-1',
+    'Hakone Pass',
+    '箱根峠',
+    (s) => 0.077 + 0.021 * Math.cos(s * 0.011) + 0.021 * Math.sin(s * 0.028),
+    [
+      [12, 103, 68],
+      [52, 108, -106],
+      [48, 84, 49],
+      [36, 74, 59],
+      [73, 114, -148],
+      [101, 103, 139],
+      [67, 79, -71],
+      [7, 85, -69],
+      [118, 119, 151],
+      [62, 84, -55],
+      [12, 68, -52],
+      [45, 63, 65],
+      [87, 120, -120],
+      [65, 108, 144],
+      [111, 121, -153],
+      [32, 74, 60],
+      [4, 73, 62],
+      [90, 107, -132],
+      [80, 119, 151],
+      [113, 143, -102],
+      [27, 88, 68],
+      [55, 98, -81],
+    ],
+    118,
+  ),
+  // Spring sprint. A long left off the bridge leads into two linked esses,
+  // then a pair of hairpins and a fast, less steep run down to the finish.
+  'fuji-1': buildTrack(
+    'fuji-1',
+    'Fuji Ridge',
+    '富士の稜線',
+    (s) => 0.064 + 0.024 * Math.sin(0.009 * s) + 0.013 * Math.cos(0.021 * s),
+    [
+      [82, 144, -72],
+      [35, 115, 98],
+      [18, 97, -60],
+      [23, 102, 77],
+      [91, 126, -133],
+      [67, 122, 140],
+      [124, 150, -87],
+      [27, 87, -46],
+      [48, 127, 139],
+      [85, 124, -154],
+      [68, 120, 113],
+      [37, 103, 58],
+      [74, 138, -129],
+      [103, 133, 80],
+      [20, 96, -76],
+      [46, 136, 59],
+    ],
+    148,
+  ),
+}
+export function trackFor(id) {
+  return typeof id === 'string' && Object.hasOwn(tracks, id) ? tracks[id] : null
+}
+// Rendering and input use live bindings. Server replays always provide
+// their own immutable choice of track, independent of this local selection.
+export let activeTrack = tracks['hakone-1']
+export let { at, grade, corners, length } = activeTrack
+export function selectTrack(id) {
+  const track = trackFor(id)
+  if (!track) throw Error('Unknown course')
+  activeTrack = track
+  ;({ at, grade, corners, length } = track)
 }
 
 export function spawn(s = 0) {
@@ -167,7 +220,8 @@ export function settle(p) {
 
 // Track coordinates avoid a nearest-segment search at adjacent switchbacks.
 // dir is momentum angle relative to road, slide is body angle relative to momentum.
-export function step(p, input, dt, assist = true) {
+export function step(p, input, dt, assist = true, track = activeTrack) {
+  const { path, grade } = track
   const v = p.speed,
     turn = input.steer,
     gas = input.gas,

@@ -1,5 +1,6 @@
 import { T, mesh, batchGroups, disposeGeometry, box, beam, texture, basic, surface } from './mesh.js'
-import { at, clamp, length, halfWidth as W, random, corners, mix } from './drive.js'
+import { weather } from './weather.js'
+import { activeTrack, at, clamp, length, halfWidth as W, random, corners, mix } from './drive.js'
 import { details, houses, roadside, parkingLot } from './overlook.js'
 import { materialSet } from './materials.js'
 import { valleyFog } from './render.js'
@@ -29,7 +30,7 @@ function ribbon(group, mat, lo, hi, profile, scale = 1, ground = false, step = 2
   if (ground) m.layers.set(1)
   return m
 }
-function boards() {
+function boards(track) {
   function sign(draw, w = 512, h = 512) {
     const map = texture(w, h, draw)
     return basic(0xffffff, { map, side: T.DoubleSide, alphaTest: 0.4 })
@@ -87,7 +88,7 @@ function boards() {
     c.font = 'bold 67px "Yu Gothic",sans-serif'
     c.fillText('国 道', 256, 141)
     c.font = 'bold 184px Arial'
-    c.fillText('1', 256, 319)
+    c.fillText(track.id === 'fuji-1' ? '2' : '1', 256, 319)
     c.font = 'bold 40px Arial'
     c.fillText('ROUTE', 256, 385)
   })
@@ -101,9 +102,9 @@ function boards() {
       c.fillStyle = 'white'
       c.textAlign = 'center'
       c.font = 'bold 134px "Yu Gothic",sans-serif'
-      c.fillText('箱根峠', 593, 196)
+      c.fillText(track.jp, 593, 196)
       c.font = 'bold 88px Arial'
-      c.fillText('Hakone Pass', 594, 322)
+      c.fillText(track.name, 594, 322)
       c.beginPath()
       c.moveTo(135, 354)
       c.lineTo(135, 92)
@@ -292,18 +293,42 @@ function cedar(g, mat, r, s, d, h, H) {
 }
 function groundType(s) {
   // Inside cut, outside overlook, plus short forest tunnels between overlooks.
+  if (weather.spring.value && s < 100) return 0
   if (s < 132) return 1
   const near = corners.find((c) => s >= c.start - 27 && s < c.start + c.length + 15)
   return near ? Math.sign(near.degrees) : 0
 }
 function cutHeight(s, side) {
+  if (weather.spring.value && s > 16 && s < 78) return 0.025
   const t = groundType(s)
   if (s < 36 && side === 1) return 1.6 + 1.31 * clamp((s - 7) / 20)
   return t === side ? 3.27 + 1.16 * Math.sin(s * 0.064) : t === 0 ? 1.25 : 0.05
 }
 
 const buildingSide = (s) => groundType(s) || 1
-const frontages = houses.map((s) => ({ s, side: buildingSide(s) }))
+let frontages = []
+// Each bay of the steel truss follows the road grade.
+function bridge(g, m, start) {
+  const bays = 7,
+    w = 6.13,
+    h = 6.32
+  for (let i = 0; i <= bays; i++) {
+    const s = start + i * 8
+    line(g, m.gate, at(s, -w, h), at(s, w, h), 0.34, 0.48)
+    for (const d of [-1, 1]) {
+      const x = d * w
+      pole(g, m.gate, s, x, h + 0.24, 0.46)
+      pole(g, m.dark, s, x, 0.99, 0.62)
+      line(g, m.gate, at(s, x, 4.84), at(s, x * 0.71, h), 0.26)
+      line(g, m.light, at(s, x * 0.38, h - 0.27), at(s, x * 0.63, h - 0.27), 0.075)
+      for (const y of [1.28, 4.78, h]) pole(g, m.gate, s, x, y + 0.19, 0.54, y - 0.19)
+      if (i === bays) continue
+      for (const y of [1.25, h]) line(g, m.gate, at(s, x, y), at(s + 8, x, y), 0.29, 0.31)
+      line(g, m.gate, at(s, x, i % 2 ? h : 1.25), at(s + 8, x, i % 2 ? 1.25 : h), 0.31)
+      line(g, m.gate, at(s, x, h), at(s + 8, -x, h), 0.125)
+    }
+  }
+}
 function nearShop(s, side) {
   return frontages.find((shop) => shop.side === side && Math.abs(shop.s - s) < 17)
 }
@@ -316,17 +341,41 @@ function wallHeight(s, side) {
 }
 
 export function buildWorld(scene, leafTex, reflection, sky) {
-  const m = { ...materialSet(leafTex, reflection), ...details() },
-    b = boards()
-  for (const mat of [...Object.values(m), ...Object.values(b)]) if (!mat.transparent) valleyFog(mat, sky)
+  const m = { ...materialSet(leafTex, reflection), ...details() }
+  const originalSign = m.sign.map,
+    originalStop = m.stop.map
+  for (const mat of Object.values(m)) if (!mat.transparent) valleyFog(mat, sky)
   const lot = parkingLot(scene, m, tree, cedar)
   const course = new T.Group()
   scene.add(course)
-  const tiles = new Map()
+  const tiles = new Map(),
+    signSets = new Map()
+  let b, sites
+  function changeCourse() {
+    for (const tile of tiles.values())
+      if (tile.group) {
+        course.remove(tile.group)
+        disposeGeometry(tile.group)
+      }
+    tiles.clear()
+    const spring = activeTrack.id === 'fuji-1'
+    weather.spring.value = +spring
+    m.sign.map = spring ? m.fujiSign.map : originalSign
+    m.stop.map = spring ? m.fujiStop.map : originalStop
+    sites = spring ? [124, 238, 543, 769, 876, 1237, 1481, 1820, 2114, 2466, 2713, 2968] : houses
+    frontages = sites.map((s) => ({ s, side: buildingSide(s) }))
+    if (!signSets.has(activeTrack.id)) {
+      const set = boards(activeTrack)
+      for (const mat of Object.values(set)) if (!mat.transparent) valleyFog(mat, sky)
+      signSets.set(activeTrack.id, set)
+    }
+    b = signSets.get(activeTrack.id)
+  }
+  changeCourse()
   function* build(from) {
     const to = from + 88,
       g = new T.Group(),
-      r = random(12374 + from)
+      r = random(12374 + from + weather.spring.value * 137)
     const road = new T.Group()
     g.add(road)
     ribbon(
@@ -446,7 +495,7 @@ export function buildWorld(scene, leafTex, reflection, sky) {
       yield
       // Varied heights and density leave long views on the open side.
       for (let s = from; s < to; s += 3 + r() * 4.2) {
-        if (s < 42 || Math.abs(s - length) < 17 || nearShop(s, d)) continue
+        if (s < (weather.spring.value ? 76 : 42) || Math.abs(s - length) < 17 || nearShop(s, d)) continue
         const high = wallHeight(s, d)
         const forest = high > 0.4
         if (forest || r() < 0.51)
@@ -539,6 +588,7 @@ export function buildWorld(scene, leafTex, reflection, sky) {
         )
         const n = pos.length / 3
         if (k) {
+          if (weather.spring.value) color.setHSL(0.96, 0.67, 0.63 + 0.26 * r())
           // Lobed maple litter with a folded ridge and varying orientations.
           const a = r() * tau
           pos.push(p.x, p.y + h, p.z)
@@ -577,7 +627,8 @@ export function buildWorld(scene, leafTex, reflection, sky) {
             true,
           )
     }
-    for (let s = Math.ceil((from - 6) / 33) * 33 + 6; s < to; s += 33) utility(g, m, s, 6.22)
+    for (let s = Math.ceil((from - 6) / 33) * 33 + 6; s < to; s += 33)
+      if (!weather.spring.value || s > 80) utility(g, m, s, 6.22)
     for (const c of corners) {
       let side = Math.sign(c.degrees)
       for (let s = c.start + 20; s < c.start + c.length; s += c.radius < 45 ? 9 : 14) {
@@ -618,6 +669,10 @@ export function buildWorld(scene, leafTex, reflection, sky) {
             )
           }
     }
+    if (weather.spring.value) {
+      for (const s of [20, corners[6].start - 96, corners[13].start - 83])
+        if (s >= from && s < to) bridge(g, m, s)
+    }
     if (from === 0) {
       tree(g, m.leaves, r, 1, -10.55, -0.4, 9.35, false, 1.07)
       const hillside = random(54)
@@ -645,7 +700,7 @@ export function buildWorld(scene, leafTex, reflection, sky) {
       for (let d of [-1, 1]) pole(g, m.gate, length, 5.78 * d, 6.5, 0.38)
       panel(g, b.finish, length, 0, 5.72, 12.24, 1.53)
     }
-    roadside(g, m, from, wallHeight, buildingSide)
+    roadside(g, m, from, wallHeight, buildingSide, sites)
     yield
     yield* batchGroups(g)
     yield* batchGroups(road)
@@ -674,7 +729,7 @@ export function buildWorld(scene, leafTex, reflection, sky) {
     }
     if (tile.group) tile.group.visible = visible
   }
-  return { lot, course, populate }
+  return { lot, course, populate, changeCourse }
   function populate(s) {
     const base = Math.floor(s / 88) * 88
     for (const [start, tile] of tiles) {

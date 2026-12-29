@@ -3,6 +3,9 @@ import { clamp } from './drive.js'
 // Capture changes in the controls at the same 120 Hz that the simulation uses.
 // Each segment is [ticks, steering, throttle, brake, handbrake + assist bits].
 export const version = 'hakone-1'
+export function validName(value) {
+  return typeof value === 'string' && /^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._-]{0,15}$/u.test(value.trim())
+}
 export const maxTicks = 120 * 600
 export function quantize(input) {
   return {

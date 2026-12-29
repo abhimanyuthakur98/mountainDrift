@@ -1,14 +1,18 @@
-# Mountain Drift · Hakone Pass
+# Mountain Drift · Hakone Pass & Fuji Ridge
 
 [**Play on Vercel**](https://hakone-mountain-drift.vercel.app/) · [GitHub Pages](https://abhimanyuthakur98.github.io/mountainDrift/)
 
-Both links use the same Hakone Pass leaderboard. Open the trophy button or press **L** to see the top 100 for drift score and fastest time. Finish within ten minutes and select **Post run & view rankings** to submit your result under a public nickname. You can also restart without posting. The offline build keeps the personal best on your device.
+Both links share a top 100 for each map and category. Click **Enter driver name** to save a public nickname and automatically submit eligible online runs. Guests can post manually from the results screen. Finish within ten minutes without rewinding. Open the trophy button or press **L** to see drift scores and fastest times. The menu shows your local personal bests on the selected road.
 
-Open [index.html](index.html) in Chrome or Edge with WebGL 2 enabled. The file includes the car, course, textures, fonts, shaders and sound synthesis. You can copy this one file to play offline. No server, login or package installation is needed.
+Your driver key lives in this browser on this site. Use the same link and browser to keep one identity. Changing the display name updates it on a course when you submit another run there. Switching devices or clearing site data starts a new driver. The downloadable edition saves records locally.
+
+Open [index.html](index.html) in Chrome or Edge with WebGL 2 enabled. The file includes both cars, courses, textures, fonts, shaders and sound synthesis. You can copy this one file to play offline. No server, login or package installation is needed.
 
 ![The parking overlook at Hakone Pass](assets/preview.jpg)
 
-The course is an original interpretation of an autumn descent near Hakone, Japan. It drops 276 metres over 3.55 km with 22 bends. The pearl white coupe is a custom 3D model inspired by a Nissan Skyline GT-R R34. The route and handling are fictional.
+Click the map name below the title to change roads. Hakone Pass drops 276 metres over 3.55 km with 22 bends through autumn maples. Fuji Ridge drops 197 metres over 3.02 km with 16 bends, spring blossom, three steel bridges and a longer opening straight. Both courses are fictional.
+
+Use the car arrows to switch between the Nissan Skyline GT-R R34 and Mazda RX-7 FD. Both use the same handling and scoring for competition. The game remembers the last car, route and weather on this browser. [Car models by Lexyc16, CC BY 4.0, with sources and changes](assets/cars/README.md).
 
 ## First run
 
@@ -60,16 +64,18 @@ The overhead sequence near **5:20** informed the quick initial rotation, the sha
 ## Graphics and sound
 
 - The [parking area and roadside](src/overlook.js) use locally generated models of tiled tea houses, lanterns, bus stops, vending machines, lamp posts and silver grass. The [opening camera](src/camera.js) and menu render the same car as the timed run.
-- The [front end](src/front.js) includes a grille, intercooler, projector lenses and two spotlights attached to the car. The tinted cabin has seats, harnesses and right-hand steering. The [bodywork](src/coachwork.js) has a shaped rear fascia, wing and prismatic lamp lenses. The [wheels](src/wheels.js) have tread, brake discs and fixed calipers. The front follows the steering rack and the rear speeds up or locks with tire slip. On High, the glass and clear coat sample a local reflection cube that refreshes one face per moving frame.
+- The [garage](src/car.js) loads the selected car on demand. The [bodywork](src/coachwork.js) uses a local clear-coat reflection on High. Projectors and moving headlights, brake lamps, exhaust flames, wheel steering and tire rotation follow the simulation.
 - Asphalt uses aggregate, procedural noise, painted lane wear, normal and roughness maps, ambient occlusion and rubber traces. High mode projects a low-resolution mirrored camera view onto the local road plane, refreshed every other frame while driving. Lite mode omits this extra pass. Rain adds moving drops, puddle ripples and spray at the rear wheels. Night replaces the warm sunlight with cool moonlight and amber pools under lamps. Reflections fade with distance as the grade changes.
 - A generated mountain panorama supplies the visible sky and the basis for a synthetic half-float HDR lighting map. Sun radiance is added in code. Directional shadows use soft filtering. Foliage uses crossed textured planes with a backlighting approximation for thin-leaf subsurface scattering.
 - High mode approximates volumetric shafts by sampling occlusion toward the sun in screen space. The final pass adds contact shading, highlight bloom, speed-dependent peripheral motion blur and a color grade. The rear tires leave independent smoke trails that thicken with sustained slip under power. Upward shifts under power trigger brief exhaust jets. Sparks scatter and bounce away from the contact rail. The trail, tread marks and impacts follow the rewind clock.
-- Web Audio synthesizes engine, intake, shifting, wind and tire slip. [Hakone Radio](assets/audio/README.md) adds 49 calls by two commentators, crash and high-angle slide cues and an original 48-second loop of **Redline**. The commentators react to switches, near misses, growing streaks and mistakes. The cue sheet documents the ElevenLabs voices, scripts and asset IDs. Press Esc to open the right-hand drawer. Use **Preview voice** to audition drift calls while paused and set Master, In-game, Commentary and Music levels. Short screens have a separate Audio tab. Levels persist on this browser. Commentary temporarily lowers the music.
+- Web Audio synthesizes engine, intake, shifting, wind and tire slip. [Hakone Radio](assets/audio/README.md) adds 51 calls by two commentators, crash and high-angle slide cues and an original 48-second loop of **Redline**. The commentators react to switches, near misses, growing streaks and mistakes. The cue sheet documents the ElevenLabs voices, scripts and asset IDs. Press Esc to open the right-hand drawer. Use **Preview voice** to audition drift calls while paused and set Master, In-game, Commentary and Music levels. Short screens have a separate Audio tab. Levels persist on this browser. Commentary temporarily lowers the music.
 - The [artwork notes](assets/ARTWORK.md) include the built-in image generation prompts and saved texture paths. Three.js r180 and Barlow Condensed are bundled under their [MIT](vendor/THREE-LICENSE.txt) and [OFL](vendor/BARLOW-LICENSE.txt) licenses.
 
 ## Leaderboard
 
-The server repeats the recorded 120 Hz input changes with the same course and assist settings. It computes the results itself and keeps only the best 100 per category in a private Vercel Blob. Each player's best time and highest score can come from different attempts. Ties use the other metric. The stored records contain the nickname, a pseudonymous browser ID and the two values. Raw inputs are discarded after verification.
+`GET /api/leaderboard` defaults to Hakone. Use `?course=fuji-1` to see Fuji Ridge. The original `hakone-1` storage key and browser token are unchanged. Test automatic posting locally with `node build.mjs` and `node tools/test-garage.cjs`. The garage test intercepts all HTTP requests and verifies submissions against an in-memory leaderboard.
+
+The server repeats the recorded 120 Hz input changes with the same course and assist settings. It computes the results itself and keeps only the best 100 per category in a separate private Vercel Blob for each course. Each player's best time and highest score can come from different attempts. Ties use the other metric. The stored records contain the nickname, a pseudonymous browser ID and the two values. Raw inputs are discarded after verification.
 
 Each browser profile and site origin gets a separate ID. Clearing site data or switching between the Vercel and GitHub Pages links creates another identity. Nicknames can repeat. There are no verified accounts or prizes. Replay verification catches invented numbers and unfinished runs, but scripted inputs remain possible.
 

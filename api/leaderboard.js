@@ -2,30 +2,36 @@ import { get, put, BlobPreconditionFailedError } from '@vercel/blob'
 import { verify, rank, InvalidRun } from '../server/rankings.js'
 import { version } from '../src/replay.js'
 
-const key = 'standings/' + version + '.json'
-const store = {
-  async read() {
-    const file = await get(key, { access: 'private', useCache: false })
-    if (!file) return { board: { drift: [], time: [] } }
-    if (!file.blob.etag) throw new Error('Missing version')
-    return { board: await new Response(file.stream).json(), etag: file.blob.etag }
-  },
-  async write(board, etag) {
-    try {
-      await put(key, JSON.stringify(board), {
-        access: 'private',
-        contentType: 'application/json',
-        addRandomSuffix: false,
-        allowOverwrite: !!etag,
-        ifMatch: etag,
-      })
-      return true
-    } catch (err) {
-      if (err instanceof BlobPreconditionFailedError || (!etag && /already exists/i.test(err.message)))
-        return false
-      throw err
-    }
-  },
+import { trackFor } from '../src/drive.js'
+
+function standings(course) {
+  const track = trackFor(course)
+  if (!track) throw new InvalidRun('Unknown course.')
+  const key = 'standings/' + track.id + '.json'
+  return {
+    async read() {
+      const file = await get(key, { access: 'private', useCache: false })
+      if (!file) return { board: { drift: [], time: [] } }
+      if (!file.blob.etag) throw new Error('Missing version')
+      return { board: await new Response(file.stream).json(), etag: file.blob.etag }
+    },
+    async write(board, etag) {
+      try {
+        await put(key, JSON.stringify(board), {
+          access: 'private',
+          contentType: 'application/json',
+          addRandomSuffix: false,
+          allowOverwrite: !!etag,
+          ifMatch: etag,
+        })
+        return true
+      } catch (err) {
+        if (err instanceof BlobPreconditionFailedError || (!etag && /already exists/i.test(err.message)))
+          return false
+        throw err
+      }
+    },
+  }
 }
 const headers = {
   'Access-Control-Allow-Origin': 'https://abhimanyuthakur98.github.io',
@@ -39,7 +45,10 @@ export function OPTIONS() {
 }
 async function handle(req) {
   try {
-    if (req.method === 'GET') return reply(await rank(store))
+    if (req.method === 'GET') {
+      const id = new URL(req.url).searchParams.get('course') ?? version
+      return reply(await rank(standings(id)))
+    }
     if (!req.headers.get('content-type')?.startsWith('application/json'))
       return reply({ error: 'Expected a JSON replay.' }, 415)
     if (Number(req.headers.get('content-length')) > 2400000)
@@ -47,7 +56,7 @@ async function handle(req) {
     const payload = await req.json().catch(() => null)
     if (!payload || typeof payload !== 'object') return reply({ error: 'Missing replay.' }, 400)
     const entry = verify(payload)
-    return reply(await rank(store, entry))
+    return reply(await rank(standings(payload.course), entry))
   } catch (e) {
     if (e instanceof InvalidRun) return reply({ error: e.message }, 400)
     console.error('Leaderboard storage', e.name, e.message?.slice(0, 120))

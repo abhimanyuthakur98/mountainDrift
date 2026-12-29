@@ -109,8 +109,24 @@ export function effects(scene) {
   leaves.frustumCulled = false
   scene.add(leaves)
   const tmp = new T.Object3D()
-  for (let i = 0; i < count; i++)
-    leaves.setColorAt(i, new T.Color([0xff6940, 0xcf3114, 0xffae28, 0xfc4f22, 0xfbd556][i % 5]))
+  const petal = texture(64, 64, (c) => {
+    c.fillStyle = '#fff'
+    c.beginPath()
+    c.moveTo(32, 57)
+    c.bezierCurveTo(-12, 19, 18, 1, 32, 13)
+    c.bezierCurveTo(44, 1, 76, 19, 32, 57)
+    c.fill()
+  })
+  let season = -1
+  function foliage() {
+    season = weather.spring.value
+    mat.map = season ? petal : maple
+    const colors = season
+      ? [0xffbfd4, 0xffe0ed, 0xfcc5cc, 0xffeeee, 0xf8c2dc]
+      : [0xff6940, 0xcf3114, 0xffae28, 0xfc4f22, 0xfbd556]
+    for (let i = 0; i < count; i++) leaves.setColorAt(i, new T.Color(colors[i % 5]))
+    leaves.instanceColor.needsUpdate = true
+  }
   // Feathered tire edges, broken tread channels and granular asphalt wear.
   const rubber = texture(128, 256, (c, w, h) => {
     const tread = random(649)
@@ -194,6 +210,7 @@ export function effects(scene) {
       if (!p.elapsed && !reversing) idle += dt
       const t = idle + p.elapsed
       const wet = weather.rain.value
+      if (season !== weather.spring.value) foliage()
       mat.color.setScalar(weather.night.value ? 0.12 : wet ? 0.54 : 1)
       if (reversing) {
         prev = null
@@ -213,7 +230,7 @@ export function effects(scene) {
         const m = at(s, Math.sin(i * 16.72) * 6.8 + 1.79 * Math.cos(t + i), ((y + 8.3) % 8.3) + 0.02)
         tmp.position.set(m.x, m.y, m.z)
         tmp.rotation.set(t + i, t * 4 - i, i + t * 1.34)
-        tmp.scale.setScalar(0.75 + Math.sin(i * 0.34) * 0.32)
+        tmp.scale.setScalar((season ? 0.4 : 0.75) + Math.sin(i * 0.34) * 0.32)
         tmp.updateMatrix()
         leaves.setMatrixAt(i, tmp.matrix)
       }

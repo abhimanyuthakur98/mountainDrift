@@ -1,27 +1,47 @@
 import { T } from './mesh.js'
-import { spawn, step, settle, at, grade, clamp, chase, length, corners } from './drive.js'
+import {
+  spawn,
+  step,
+  settle,
+  at,
+  grade,
+  clamp,
+  chase,
+  length,
+  corners,
+  activeTrack,
+  selectTrack,
+  trackFor,
+} from './drive.js'
 import { pipeline, skyURL } from './render.js'
 import { maples, roadURL, stoneURL, cedarURL } from './materials.js'
 import { buildWorld } from './world.js'
 import { overlook, approach } from './camera.js'
-import { skyline } from './car.js'
+import { makeCar, garage, loadPanels } from './car.js'
 import { $, hud, message, time, points } from './hud.js'
 import { sound, effects } from './effects.js'
 
 import { record, quantize } from './replay.js'
 import { historyBuffer, hz } from './rewind.js'
-import { leaderboard } from './leaderboard.js'
+import { leaderboard, personalBest, saveBest } from './leaderboard.js'
 
 const rewindLimit = 3
 
 async function boot() {
+  let selected = 'r34'
+  try {
+    const choice = localStorage.getItem('hakone.course')
+    if (trackFor(choice)) selectTrack(choice)
+    if (localStorage.getItem('hakone.car') === 'fd') selected = 'fd'
+  } catch {}
   const loader = new T.TextureLoader()
-  const [sky, leafMap, roadMap, stoneMap, cedarMap] = await Promise.all([
+  const [sky, leafMap, roadMap, stoneMap, cedarMap, panels] = await Promise.all([
     loader.loadAsync(skyURL),
     loader.loadAsync(maples),
     loader.loadAsync(roadURL),
     loader.loadAsync(stoneURL),
     loader.loadAsync(cedarURL),
+    loadPanels(selected),
     document.fonts.load('italic 800 18px Race'),
     document.fonts.load('700 18px Race'),
   ])
@@ -37,15 +57,18 @@ async function boot() {
     attach,
     atmosphere,
   } = pipeline($('game'), sky)
-  const { populate, lot, course } = buildWorld(
+  const { populate, lot, course, changeCourse } = buildWorld(
     scene,
     { leafMap, roadMap, stoneMap, cedarMap },
     reflection,
     sky,
   )
   const particles = new T.Group()
-  const car = skyline(local),
-    fx = effects(particles),
+
+  const cars = new Map()
+  let car = makeCar(local, selected, panels)
+  cars.set(selected, car)
+  const fx = effects(particles),
     audio = sound()
   scene.add(car.root, car.lamps, particles)
   attach(car.root)
@@ -278,12 +301,7 @@ async function boot() {
     document.querySelector('.preferences').classList.add('done')
     const assisted = rewindsLeft < rewindLimit
     ranks.finish(!assisted && p.elapsed <= 600 ? commands : null, assisted)
-    const bestKey = assisted ? 'hakonePracticeBest' : 'hakoneBest'
-    let best = 0
-    try {
-      best = Number(localStorage.getItem(bestKey)) || 0
-      localStorage.setItem(bestKey, Math.max(best, p.points))
-    } catch {}
+    const best = saveBest(p, assisted)
     $('menu').hidden = false
     $('hud').inert = true
     $('resume').hidden = true
@@ -338,6 +356,56 @@ async function boot() {
   try {
     weatherChoice(localStorage.getItem('hakone.sky'))
   } catch {}
+  function carLabel() {
+    const spec = garage[selected]
+    $('model').textContent = spec.name
+    $('badge').textContent = spec.badge
+    $('changeCar').setAttribute('aria-label', spec.name + ' ' + spec.badge + ' · Change car')
+  }
+  carLabel()
+  let swapping = false
+  $('changeCar').onclick = async () => {
+    if (swapping || mode !== 'home') return
+    const next = selected === 'fd' ? 'r34' : 'fd'
+    swapping = $('changeCar').disabled = $('startRun').disabled = true
+    $('model').textContent = 'Loading…'
+    try {
+      if (!cars.has(next)) cars.set(next, makeCar(local, next, await loadPanels(next)))
+      scene.remove(car.root, car.lamps)
+      selected = next
+      car = cars.get(next)
+      scene.add(car.root, car.lamps)
+      attach(car.root)
+      atmosphere(skyMode, true)
+      carLabel()
+      try {
+        localStorage.setItem('hakone.car', selected)
+      } catch {}
+    } catch {
+      $('model').textContent = 'Load failed · Retry'
+    } finally {
+      swapping = $('changeCar').disabled = $('startRun').disabled = false
+    }
+  }
+  function routeLabel() {
+    for (const el of document.querySelectorAll('[data-course]')) el.textContent = activeTrack.name
+    for (const el of document.querySelectorAll('[data-jp]')) el.textContent = activeTrack.jp
+    $('brand').setAttribute('aria-label', activeTrack.name + ' · Change map')
+    $('routeLength').textContent = (length / 1000).toFixed(2) + ' km'
+    $('bendCount').textContent = corners.length + ' bends'
+    $('descent').textContent = Math.round(-at(length).y) + ' m descent'
+    personalBest()
+  }
+  routeLabel()
+  $('brand').onclick = () => {
+    selectTrack(activeTrack.id === 'fuji-1' ? 'hakone-1' : 'fuji-1')
+    changeCourse()
+    routeLabel()
+    restart(true)
+    try {
+      localStorage.setItem('hakone.course', activeTrack.id)
+    } catch {}
+  }
   stage(true)
   function ready() {
     mode = 'ready'
@@ -346,6 +414,8 @@ async function boot() {
     clear()
   }
   function restart(parked = false) {
+    if (swapping && !parked) return
+    $('results').textContent = ''
     audio.reset(false)
     p = spawn()
     clear()
@@ -458,7 +528,8 @@ async function boot() {
       if (!drive) return
     }
     if (mode === 'home') {
-      if (e.repeat || (['Enter', 'Space'].includes(e.code) && e.target.tagName === 'BUTTON')) return
+      if (swapping || e.repeat || (['Enter', 'Space'].includes(e.code) && e.target.tagName === 'BUTTON'))
+        return
       if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyW' || e.code === 'ArrowUp') {
         e.preventDefault()
         restart()
@@ -697,5 +768,5 @@ async function boot() {
 }
 boot().catch((e) => {
   console.error(e)
-  $('loader').querySelector('span').textContent = 'Requires WebGL 2 · ' + e.message
+  $('loader').querySelector('span').textContent = 'Unable to load · ' + e.message
 })

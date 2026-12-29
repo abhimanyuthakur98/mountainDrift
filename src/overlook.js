@@ -48,7 +48,7 @@ function drinks() {
     c.fillRect(8, 346, 372, 93)
     c.fillStyle = '#ffe5c0'
     c.font = 'italic 800 61px Race'
-    c.fillText('HAKONE', 19, 412)
+    c.fillText('SODA', 19, 412)
     c.fillStyle = '#272630'
     c.fillRect(250, 354, 117, 75)
     c.fillRect(45, 509, 294, 69)
@@ -81,6 +81,8 @@ export function details() {
         c.fillText('P', 50, 211)
       }),
     }),
+    fujiSign: placard('富 士 茶 屋', '#321824', '#ffe3b6'),
+    fujiStop: placard('富士の稜線', '#fff4da', '#343955'),
     sign: placard('箱 根 茶 屋', '#391d18', '#ffdd97'),
     stop: placard('箱根峠', '#fdf3ce', '#273347'),
     bus: basic(0xffffff, {
@@ -250,12 +252,12 @@ function shelter(g, m) {
   panel(g, m.bus, 2.784, 2.23, 1.055, 0.842, 0.842)
 }
 
-export function roadside(g, m, from, wallHeight, buildingSide) {
+export function roadside(g, m, from, wallHeight, buildingSide, sitesAlongRoad = houses) {
   const r = random(681 + from)
-  for (const s of houses) {
+  for (const s of sitesAlongRoad) {
     if (s < from || s >= from + 88) continue
     const side = buildingSide(s)
-    const isStop = houses.indexOf(s) % 3 === 1
+    const isStop = sitesAlongRoad.indexOf(s) % 3 === 1
     const p = at(s, side * (isStop ? 8.62 : 10.96), wallHeight(s, side) + 0.12)
     place(
       g,
@@ -278,7 +280,7 @@ export function roadside(g, m, from, wallHeight, buildingSide) {
     const s = from + 88 * r(),
       side = j % 2 ? -1 : 1
     const h = wallHeight(s, side)
-    if (houses.some((shop) => Math.abs(shop - s) < 7 && side === buildingSide(shop))) continue
+    if (sitesAlongRoad.some((shop) => Math.abs(shop - s) < 7 && side === buildingSide(shop))) continue
     sites.push(at(s, side * (6.53 + h * 0.19 + r() * 0.56), h - 0.085))
   }
   meadow(g, m, r, sites)

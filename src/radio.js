@@ -1,3 +1,4 @@
+import { activeTrack } from './drive.js'
 import { samples, voices } from './audio-bank.js'
 import { commentary } from './commentary.js'
 
@@ -165,14 +166,18 @@ function makeRadio(ctx, dest, levels) {
   }
   const bags = {}
   function choose(group) {
-    const choices = (bags[group] ??= [])
+    const spring = activeTrack.id === 'fuji-1'
+    if (spring && group === 'start') group = 'fuji'
+    if (spring && group === 'finish') return voices.finish[1]
+    const choices = (bags[activeTrack.id + group] ??= [])
     if (!choices.length) {
-      const n = voices[group].length
+      const pool = spring && group === 'half' ? [0, 2] : [...voices[group].keys()]
+      const n = pool.length
       let last
       try {
         last = localStorage.getItem('hakone.last.' + group)
       } catch {}
-      choices.push(...voices[group].keys())
+      choices.push(...pool)
       for (let i = n - 1; i > 0; i--) {
         const other = Math.floor(Math.random() * (i + 1))
         ;[choices[other], choices[i]] = [choices[i], choices[other]]

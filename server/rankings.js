@@ -1,17 +1,16 @@
 import { createHash } from 'node:crypto'
-import { spawn, step, settle, length } from '../src/drive.js'
-import { version, maxTicks } from '../src/replay.js'
+import { spawn, step, settle, trackFor } from '../src/drive.js'
+import { validName, maxTicks } from '../src/replay.js'
 
 export class InvalidRun extends Error {}
 const reject = (when, message = 'Invalid replay. Please start a new run.') => {
   if (when) throw new InvalidRun(message)
 }
 export function verify({ course, name, token, commands }) {
-  reject(course !== version, 'Course updated. Reload the game for the latest version.')
-  reject(
-    typeof name !== 'string' || !/^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._-]{0,15}$/u.test(name.trim()),
-    'Use 1–16 letters or numbers, with spaces, periods, _ or -.',
-  )
+  const track = trackFor(course)
+  reject(!track, 'Course updated. Reload the game for the latest version.')
+  const { length } = track
+  reject(!validName(name), 'Use 1–16 letters or numbers, with spaces, periods, _ or -.')
   reject(typeof token !== 'string' || !/^[a-f0-9]{32}$/.test(token))
   reject(!Array.isArray(commands) || commands.length > maxTicks)
   const p = spawn()
@@ -24,7 +23,7 @@ export function verify({ course, name, token, commands }) {
     const input = { steer: s / 1000, gas: g / 1000, brake: b / 1000, hand: !!(f & 1) }
     for (let i = 0; i < n; i++) {
       reject(p.s >= length)
-      step(p, input, 1 / 120, !!(f & 2))
+      step(p, input, 1 / 120, !!(f & 2), track)
     }
     ticks += n
   }

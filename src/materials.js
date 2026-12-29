@@ -224,6 +224,7 @@ function barrier() {
 function leaves(tex, evergreen = false) {
   // Backlighting through thin leaves approximates subsurface scattering.
   const mat = basic(0xffffff, { map: tex, side: T.DoubleSide, alphaTest: 0.39, vertexColors: true })
+  mat.customProgramCacheKey = () => (evergreen ? 'cedars' : 'seasonal')
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, weather)
     shader.uniforms.sunDir = { value: sunDir }
@@ -234,7 +235,7 @@ function leaves(tex, evergreen = false) {
         '#include <project_vertex>\nlook=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;',
       )
     shader.fragmentShader =
-      'uniform vec3 sunDir;varying vec3 look;\n' +
+      'uniform float spring;uniform vec3 sunDir;varying vec3 look;\n' +
       shader.fragmentShader.replace(
         '#include <map_fragment>',
         `
@@ -242,6 +243,17 @@ function leaves(tex, evergreen = false) {
       float through=pow(max(dot(normalize(look),sunDir),0.),5.);
       float natural=dot(diffuseColor.rgb,vec3(.23,.62,.15));
       diffuseColor.rgb=mix(vec3(natural),diffuseColor.rgb,.88);
+      ${
+        evergreen
+          ? ''
+          : `if(spring>.5){
+       // Use the source leaves' local contrast for the petals and retain dark bark.
+       float bloom=clamp(diffuseColor.r*.86+natural*.48,0.,1.);
+       vec3 pink=vec3(1.05,.58,.7)*bloom+vec3(.01,.008,.014);
+       pink+=vec3(.02,.3,.21)*pow(bloom,3.);
+       diffuseColor.rgb=mix(diffuseColor.rgb,pink,smoothstep(.025,.15,bloom));
+      }`
+      }
       diffuseColor.rgb*=vec3(.63,.68,.79)+vec3(.51,.38,.17)*through;
       diffuseColor.rgb+=through*natural*vec3(.12,.04,.014);
       diffuseColor.rgb*=mix(vec3(1.),vec3(.036,.086,.25),night)*mix(vec3(1.),vec3(.38,.52,.61),rain);

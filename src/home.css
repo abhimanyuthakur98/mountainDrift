@@ -74,7 +74,7 @@
   left: var(--gutter);
 }
 .raceTitle {
-  top: 25%;
+  top: 21%;
 }
 .raceTitle h1 {
   font-size: min(9.2vw, 16.36vh);
@@ -163,7 +163,7 @@
   border-color: #ffffff91;
   box-shadow: none;
 }
-.modelName {
+#home .modelName {
   position: absolute;
   bottom: 9.3%;
   right: var(--gutter);
@@ -263,7 +263,7 @@
   #home #startRun {
     height: clamp(42px, 7.8vh, 76px);
   }
-  .modelName {
+  #home .modelName {
     font-size: clamp(15px, 3.9vw, 25px);
     bottom: 27%;
   }
@@ -311,8 +311,172 @@
     height: clamp(36px, 11.1vh, 50px);
     font-size: 20px;
   }
-  .modelName {
+  #home .modelName {
     bottom: 6%;
     font-size: 14px;
+  }
+}
+
+#home #profileButton {
+  margin-right: auto;
+  font-size: clamp(15px, 1.36vw, 26px);
+  padding-left: 0;
+}
+#profileLabel {
+  max-width: 42vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#profileLabel,
+#brand b {
+  font-weight: 700;
+}
+#home .pencil {
+  width: 0.86em;
+  opacity: 0.7;
+}
+#home #brand {
+  font-size: clamp(19px, min(2.06vw, 3.9vh), 39px);
+  margin-top: clamp(9px, 2.8vh, 32px);
+  padding: 0.38em 0;
+  gap: 0.62em;
+  letter-spacing: 0.055em;
+}
+#brand small {
+  font-size: 0.52em;
+}
+#brand svg,
+#home .modelName svg {
+  width: 1em;
+  height: 1em;
+  stroke-width: 2.7;
+  color: #ff695a;
+}
+#home .modelName {
+  padding: 0.44em 0.52em;
+  bottom: 9%;
+  background: #090f1a55;
+  border-bottom: 2px solid #ffffff61;
+  gap: 0.66em;
+}
+#home #brand:hover,
+#home .modelName:hover {
+  color: #ffc4b1;
+}
+#home .modelName:hover {
+  background: #11162499;
+  border-color: #ff493c;
+}
+#home .modelName:disabled {
+  opacity: 0.72;
+}
+.routeInfo {
+  margin-top: 0.48em;
+}
+#personalBest {
+  font-size: clamp(12px, 1.04vw, 21px);
+  color: #ffe2c2;
+  letter-spacing: 0.085em;
+  margin-top: 0.72em;
+}
+.credits a {
+  color: white;
+}
+#profile {
+  padding: var(--pad);
+  width: min(426px, 94vw);
+  max-width: none;
+  max-height: 93dvh;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+#profile::backdrop {
+  background: #080c1599;
+}
+#nickname {
+  display: block;
+  width: 100%;
+  margin-top: 1em;
+  padding: 0.78em;
+  border: 1px solid #fff6;
+  color: white;
+  background: #080c1599;
+  font: 16px Arial;
+  user-select: text;
+}
+#profile small {
+  display: block;
+  margin-top: 0.82em;
+}
+#nameForm div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  margin-top: 1.38em;
+}
+#nameForm button {
+  padding: 0.72em 1.12em;
+  background: var(--accent);
+}
+#nameForm #guest {
+  background: transparent;
+  padding-left: 0;
+  color: #ccd0d9;
+}
+@media (max-aspect-ratio: 1/1) {
+  .raceTitle {
+    top: 12.3%;
+  }
+  .raceTitle h1 {
+    font-size: min(15.5vw, 9.2vh);
+  }
+  #home #brand {
+    font-size: clamp(15px, 4.5vw, 26px);
+    margin-top: 1.18vh;
+  }
+  #home .modelName {
+    bottom: 25.5%;
+  }
+  #personalBest {
+    margin-top: 0.42em;
+    font-size: clamp(10px, 2.6vw, 15px);
+  }
+}
+@media (aspect-ratio>1/1) and (max-height: 540px) {
+  .raceTitle {
+    top: 19%;
+  }
+  .raceTitle h1 {
+    font-size: min(8.6vw, 13.4vh);
+  }
+  #home #brand {
+    font-size: clamp(14px, 3.45vh, 20px);
+    margin-top: 1.7vh;
+  }
+  #personalBest {
+    font-size: 10px;
+    margin-top: 0.36em;
+  }
+  #home .modelName {
+    bottom: 6%;
+  }
+  #home #profileButton {
+    font-size: 13px;
+  }
+  #profile small {
+    margin-top: 0.45em;
+  }
+  #nameForm div {
+    margin-top: 0.66em;
+  }
+}
+@media (1/1 < aspect-ratio <= 4/3) {
+  .raceTitle h1 {
+    font-size: 8.2vw;
+  }
+  #home .modelName {
+    font-size: 1.95vw;
   }
 }

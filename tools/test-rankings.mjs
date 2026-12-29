@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
-import { spawn, step, length, at, settle } from '../src/drive.js'
+import { spawn, step, tracks, settle } from '../src/drive.js'
 import { version, record, quantize } from '../src/replay.js'
 import { verify, InvalidRun, rank, update, display } from '../server/rankings.js'
 
-function replay() {
+function replay(course = version) {
+  const track = tracks[course],
+    { length, at } = track
   const p = spawn()
   const commands = []
   for (let i = 0; i < 36000 && p.s < length; i++) {
@@ -11,17 +13,22 @@ function replay() {
     const input = quantize({ gas: 1, steer, hand: i >= 1200 && i < 1250, brake: 0 })
     const assist = i < 4500
     record(commands, input, assist)
-    step(p, input, 1 / 120, assist)
+    step(p, input, 1 / 120, assist, track)
   }
   settle(p)
-  const info = { commands, token: 'ab'.repeat(16), course: version, name: 'Fujii 88' }
+  const info = { commands, token: 'ab'.repeat(16), course, name: 'Fujii 88' }
   const result = verify({ ...info, score: 9999999, ms: 2 })
   assert.equal(result.ms, Math.floor(p.elapsed * 1000))
   assert.equal(result.score, p.points)
   return { info, result }
 }
 const { info, result } = replay()
+const second = replay('fuji-1')
+assert.throws(() => verify({ ...second.info, course: version }), InvalidRun)
+assert.deepEqual(verify(info), result)
 for (const patch of [
+  { course: 'constructor' },
+  { course: ['hakone-1'] },
   { name: '<svg>' },
   { course: 'other' },
   { token: 'bad' },

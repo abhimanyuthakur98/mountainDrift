@@ -14,7 +14,7 @@ let script
 if (web) {
   const build = createRequire(import.meta.url)('esbuild').buildSync({
     ...opts,
-    loader: { '.png': 'file', '.mp3': 'file' },
+    loader: { '.car': 'file', '.png': 'file', '.mp3': 'file' },
     outdir: 'dist',
     assetNames: 'media/[name]-[hash]',
     entryNames: 'media/game-[hash]',
@@ -31,6 +31,7 @@ if (web) {
         [
           'src/main.js',
           '--bundle',
+          '--loader:.car=dataurl',
           '--loader:.png=dataurl',
           '--loader:.mp3=dataurl',
           '--format=iife',
@@ -42,7 +43,7 @@ if (web) {
     : createRequire(import.meta.url)('esbuild').buildSync({
         entryPoints: ['src/main.js'],
         bundle: true,
-        loader: { '.png': 'dataurl', '.mp3': 'dataurl' },
+        loader: { '.car': 'dataurl', '.png': 'dataurl', '.mp3': 'dataurl' },
         format: 'iife',
         minify: true,
         target: 'es2020',

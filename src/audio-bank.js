@@ -1,3 +1,5 @@
+import fuji1 from '../assets/audio/voice/fuji1.mp3'
+import fuji2 from '../assets/audio/voice/fuji2.mp3'
 import start1 from '../assets/audio/voice/start1.mp3'
 import start2 from '../assets/audio/voice/start2.mp3'
 import start3 from '../assets/audio/voice/start3.mp3'
@@ -52,6 +54,7 @@ import rush from '../assets/audio/sfx/rush.mp3'
 import music from '../assets/audio/music/Redline.mp3'
 
 export const voices = {
+  fuji: [fuji1, fuji2],
   start: [start1, start2, start3],
   half: [half1, half2, half3],
   finish: [finish1, finish2, finish3],

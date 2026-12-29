@@ -1,8 +1,8 @@
-# Hakone Pass radio
+# Hakone Pass and Fuji Ridge radio
 
-The two English commentary voices use ElevenLabs Eleven v4. **Dublin Grit** (`8HqWeGHxemL3oTtnmuF7`) opens the descent and calls the big moments. **Connor** (`xtw8E1CXDMtNKx4sgP7u`) adds technical observations, close calls and dry humour. The original lines were written for solo driving on Hakone Pass. The race footage was a reference for timing and inflection only.
+The two English commentary voices use ElevenLabs Eleven v4. **Dublin Grit** (`8HqWeGHxemL3oTtnmuF7`) opens the descent and calls the big moments. **Connor** (`xtw8E1CXDMtNKx4sgP7u`) adds technical observations, close calls and dry humour. The opening calls follow each course. Fuji Ridge uses two bridge and corner calls plus the location-neutral midpoint and finish clips. The race footage was a reference for timing and inflection only.
 
-The 49 recorded calls use individual tempo adjustments, speech EQ, compression, short reflections and a target loudness of −16 LUFS. Audio plays from the game files without a synthesis service. **Preview voice** cycles through six clips from both commentators.
+The 51 recorded calls use individual tempo adjustments, speech EQ, compression, short reflections and a target loudness of −16 LUFS. Audio plays from the game files without a synthesis service. **Preview voice** cycles through six clips from both commentators.
 
 ## How the calls work
 
@@ -14,6 +14,8 @@ A lost chain, repeated contact, a failed handbrake switch and a slide that slows
 
 | Clip | Voice | Script and direction | ElevenLabs generation |
 | --- | --- | --- | --- |
+| [fuji1](voice/fuji1.mp3) | Dublin Grit | [excited live commentary] We’re away on Fuji Ridge! [quickly] Across the bridge, and it’s a long, long left on the way out! | `oawT2kpV44AkfFiJ6wSd` |
+| [fuji2](voice/fuji2.mp3) | Dublin Grit | [building excitement] Sixteen bends down Fuji Ridge! [challenging] Can you link those first three? Come on, show me! | `Q51aZbsaD5R425mFNZKi` |
 | [start1](voice/start1.mp3) | Dublin Grit | [brisk live commentary] And away we go, top of Hakone Pass, and look how quickly that first right comes up on you! | `oNUl2SKFLhGfoNZOGfYp` |
 | [start2](voice/start2.mp3) | Dublin Grit | [building excitement] Now this is what I want to see. Hakone Pass, 22 corners. [quickly] How many can you link together? | `tfhKRcudY74Us5guuX38` |
 | [start3](voice/start3.mp3) | Dublin Grit | [anticipating] Here we go then. All the way down Hakone, and straight away you've got a decision to make. | `ykmSeKy5qKxc29ktUwDe` |
