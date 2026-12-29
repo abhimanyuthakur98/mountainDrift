@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { spawn, step, settle, length } from '../src/drive.js'
-import { recover, version, maxTicks } from '../src/replay.js'
+import { version, maxTicks } from '../src/replay.js'
 
 export class InvalidRun extends Error {}
 const reject = (when, message = 'Invalid replay. Please start a new run.') => {
@@ -14,36 +14,19 @@ export function verify({ course, name, token, commands }) {
   )
   reject(typeof token !== 'string' || !/^[a-f0-9]{32}$/.test(token))
   reject(!Array.isArray(commands) || commands.length > maxTicks)
-  let p = spawn(),
-    ticks = 0
+  const p = spawn()
+  let ticks = 0
   for (const row of commands) {
-    reject(!Array.isArray(row) || p.s >= length)
-    if (row.length === 1 && row[0] === 0) {
-      reject(!ticks)
-      p = recover(p)
-      ticks += 240
-    } else {
-      reject(row.length !== 5 || !row.every(Number.isSafeInteger))
-      const [n, s, g, b, f] = row
-      reject(
-        n < 1 ||
-          n > maxTicks - ticks ||
-          Math.abs(s) > 1000 ||
-          g < 0 ||
-          g > 1000 ||
-          b < 0 ||
-          b > 1000 ||
-          f < 0 ||
-          f > 3,
-      )
-      const input = { steer: s / 1000, gas: g / 1000, brake: b / 1000, hand: !!(f & 1) }
-      for (let i = 0; i < n; i++) {
-        reject(p.s >= length)
-        step(p, input, 1 / 120, !!(f & 2))
-      }
-      ticks += n
+    reject(!Array.isArray(row) || row.length !== 5 || !row.every(Number.isSafeInteger))
+    const [n, s, g, b, f] = row
+    reject(n < 1 || Math.abs(s) > 1000 || g < 0 || g > 1000 || b < 0 || b > 1000 || f < 0 || f > 3)
+    reject(n > maxTicks - ticks, 'Ranked runs must finish within ten minutes.')
+    const input = { steer: s / 1000, gas: g / 1000, brake: b / 1000, hand: !!(f & 1) }
+    for (let i = 0; i < n; i++) {
+      reject(p.s >= length)
+      step(p, input, 1 / 120, !!(f & 2))
     }
-    reject(ticks > maxTicks, 'Ranked runs must finish within ten minutes.')
+    ticks += n
   }
   reject(p.s < length || !Number.isFinite(p.points + p.elapsed + p.bank + p.s), 'This run did not finish.')
   settle(p)

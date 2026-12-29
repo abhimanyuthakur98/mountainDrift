@@ -266,16 +266,16 @@ function makeRadio(ctx, dest, levels) {
       breakInRun = value
       apply()
     },
-    reset(recovered) {
+    reset(rewinding) {
       breakInRun = false
       contacts = null
       run++
       silence()
-      if (!recovered) {
+      if (!rewinding) {
         active = false
         ending = false
       }
-      booth.reset(recovered)
+      booth.reset(rewinding)
       rushPlayed = false
       apply()
     },

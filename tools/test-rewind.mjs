@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { spawn, step, settle, rating, bonuses } from '../src/drive.js'
-import { recover } from '../src/replay.js'
 import { historyBuffer, hz } from '../src/rewind.js'
 
 // Roll past the end of the ring before impact. The follow-through after
@@ -83,10 +82,6 @@ run(linked, 58, -1, true)
 assert.equal(linked.perfects, 1)
 assert.equal(linked.bonus, 'perfect')
 assert(linked.bank > bonuses.perfect)
-const saved = recover(linked)
-assert.equal(saved.bestStreak, linked.bestStreak)
-assert.equal(saved.streak, 0)
-assert.equal(saved.perfects, 1)
 assert.deepEqual(
   [0.2, 1, 2, 4, 6].map((streak) => rating({ streak, combo: 1 })),
   ['Good', 'Great', 'Insane', 'Legendary', 'Godlike'],

@@ -381,8 +381,8 @@ export function sound() {
     },
     stopPreview: controls.stopPreview,
     mute: controls.mute,
-    reset(recovered) {
-      radio?.reset(recovered)
+    reset(rewinding) {
+      radio?.reset(rewinding)
     },
     finish(p) {
       if (ctx) {

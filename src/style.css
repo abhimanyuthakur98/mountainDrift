@@ -626,7 +626,6 @@ kbd + kbd {
   border-block: 1px solid #ffffff2b;
   display: grid;
   grid-template-columns: 1.2fr 1fr 0.96fr;
-  margin-bottom: 1.38em;
 }
 .lostStats div + div {
   padding-left: 1em;
@@ -645,6 +644,28 @@ kbd + kbd {
   letter-spacing: 0.12em;
   font-size: 0.72em;
   margin-top: 0.5em;
+}
+.rewindStock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 1.15em 0.2em 0;
+  color: #ffdc94;
+  font-size: 0.82em;
+  letter-spacing: 0.12em;
+}
+#rewindBars {
+  display: flex;
+  gap: 0.32em;
+  transform: skew(-15deg);
+}
+#rewindBars i {
+  width: 2.1em;
+  height: 0.55em;
+  background: #ffffff29;
+}
+#rewindBars .full {
+  background: currentColor;
 }
 #broken button {
   display: flex;
@@ -771,6 +792,12 @@ body:has(#transport:not([hidden])) #hud :is(#turn, #hints, #message) {
     margin: auto;
     padding: 1.25em;
   }
+  #topRight {
+    position: relative;
+  }
+  #drift {
+    position: static;
+  }
   #broken h2 {
     font-size: 2.25em;
   }
@@ -778,10 +805,8 @@ body:has(#transport:not([hidden])) #hud :is(#turn, #hints, #message) {
     top: max(22%, 120px);
     font-size: 19px;
   }
-  #practice span {
-    display: none;
-  }
   #practice {
+    top: calc(100% + 0.42em);
     font-size: 0.82em;
     letter-spacing: 0.035em;
   }
@@ -793,6 +818,9 @@ body:has(#transport:not([hidden])) #hud :is(#turn, #hints, #message) {
   }
 }
 @media (max-height: 530px) {
+  body:has(#broken[open]) #hud header {
+    visibility: hidden;
+  }
   #broken {
     font-size: 14px;
     padding: 1em 1.5em;
@@ -803,8 +831,10 @@ body:has(#transport:not([hidden])) #hud :is(#turn, #hints, #message) {
     margin-block: 0.24em;
   }
   .lostStats {
-    margin-bottom: 0.86em;
     padding: 0.65em 0;
+  }
+  .rewindStock {
+    margin-top: 0.65em;
   }
   #cost {
     margin-top: 0.78em;
@@ -842,8 +872,11 @@ body:has(#transport:not([hidden])) #hud :is(#turn, #hints, #message) {
   }
 }
 @media (max-height: 360px) {
+  #broken button {
+    height: 2.25em;
+  }
   #cost {
-    margin-top: 0.55em;
+    margin-top: 0.79em;
     font-size: 12px;
   }
   #broken {

@@ -1,16 +1,9 @@
-import { spawn, clamp } from './drive.js'
+import { clamp } from './drive.js'
 
 // Capture changes in the controls at the same 120 Hz that the simulation uses.
 // Each segment is [ticks, steering, throttle, brake, handbrake + assist bits].
 export const version = 'hakone-1'
 export const maxTicks = 120 * 600
-export function recover(old) {
-  const next = spawn(old.s)
-  for (const k of ['points', 'contacts', 'driftTime', 'bestCombo', 'bestStreak', 'nearMisses', 'perfects'])
-    next[k] = old[k]
-  next.elapsed = old.elapsed + 2
-  return next
-}
 export function quantize(input) {
   return {
     steer: Math.round(clamp(input.steer, -1, 1) * 1000) / 1000,

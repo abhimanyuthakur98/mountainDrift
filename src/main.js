@@ -7,9 +7,12 @@ import { skyline } from './car.js'
 import { $, hud, message, time, points } from './hud.js'
 import { sound, effects } from './effects.js'
 
-import { record, quantize, recover as recoverDriver } from './replay.js'
+import { record, quantize } from './replay.js'
 import { historyBuffer, hz } from './rewind.js'
 import { leaderboard } from './leaderboard.js'
+
+const rewindLimit = 3
+
 async function boot() {
   const loader = new T.TextureLoader()
   const [sky, leafMap, roadMap, stoneMap, cedarMap] = await Promise.all([
@@ -39,7 +42,7 @@ async function boot() {
     acc = 0,
     prev = 0,
     prompts = true,
-    assisted = false,
+    rewindsLeft = rewindLimit,
     pausedMode,
     loss,
     phase = 0,
@@ -71,6 +74,21 @@ async function boot() {
     document.querySelectorAll('[data-code]').forEach((b) => b.classList.remove('active'))
   }
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+  // The allowance belongs to the attempt, even if a rewind reaches the starting line.
+  function showRewinds() {
+    const label = rewindsLeft === 1 ? '1 rewind left' : rewindsLeft + ' rewinds left'
+    $('practice').hidden = rewindsLeft === rewindLimit
+    $('practiceLeft').textContent = label
+    $('rewindsLeft').textContent = label
+    $('rewindBars').replaceChildren(
+      ...Array.from({ length: rewindLimit }, (_, i) => {
+        const bar = document.createElement('i')
+        if (i < rewindsLeft) bar.className = 'full'
+        return bar
+      }),
+    )
+  }
+  showRewinds()
   function promptSetting(value) {
     prompts = value
     $('rewindPref').setAttribute('aria-pressed', String(value))
@@ -107,9 +125,10 @@ async function boot() {
         : loss.atStart
           ? 'Rewind to start'
           : 'Rewind ' + loss.seconds.toFixed(1) + ' s'
-    $('cost').textContent = assisted
-      ? 'Practice run · Rewind as often as you like.'
-      : 'Rewinding switches this run to unranked practice.'
+    $('cost').textContent =
+      rewindsLeft < rewindLimit
+        ? 'This run stays unranked.'
+        : 'Rewinding switches this run to unranked practice.'
     if (loss.restored) $('cost').textContent += ' Restores ' + points(loss.restored) + ' active points.'
     $('broken').showModal()
   }
@@ -118,16 +137,15 @@ async function boot() {
     $('broken').close()
     message('', 0)
     if (enabled) audio.start()
-    if (!accept) {
+    if (!accept || !rewindsLeft) {
       audio.intermission(false)
       mode = 'run'
       return
     }
-    // Practice is a property of this attempt, outside the restored state.
-    // Discard the input log permanently so this branch can't be submitted.
-    assisted = true
+    rewindsLeft--
+    showRewinds()
+    // Discard the ranked replay when the player takes a rewind.
     commands = []
-    $('practice').hidden = false
     mode = 'rewind'
     acc = phase = shake = 0
     const duration = history.begin()
@@ -234,6 +252,7 @@ async function boot() {
     clear()
     audio.finish(p)
     document.querySelector('.preferences').classList.add('done')
+    const assisted = rewindsLeft < rewindLimit
     ranks.finish(!assisted && p.elapsed <= 600 ? commands : null, assisted)
     const bestKey = assisted ? 'hakonePracticeBest' : 'hakoneBest'
     let best = 0
@@ -268,23 +287,16 @@ async function boot() {
       ' near misses' +
       (assisted ? '\nUnranked · Rewind used' : '')
   }
-  function reset(recover) {
-    if (recover && mode !== 'run') return
-    const old = p
-    audio.reset(recover)
-    p = recover ? recoverDriver(old) : spawn()
-    if (recover) {
-      if (!assisted && p.elapsed <= 600) commands.push([0])
-      message('Recovered  +2 s')
-    } else {
-      clear()
-      commands = []
-      assisted = false
-      $('practice').hidden = true
-      $('transport').hidden = true
-      ranks.reset()
-      message('', 0)
-    }
+  function restart() {
+    audio.reset(false)
+    p = spawn()
+    clear()
+    commands = []
+    rewindsLeft = rewindLimit
+    showRewinds()
+    $('transport').hidden = true
+    ranks.reset()
+    message('', 0)
     banked = p.points
     rig.dir = at(p.s).a
     rig.front = rig.rear = 0
@@ -293,7 +305,7 @@ async function boot() {
     acc = 0
     lastHit = 0
     fx.clear()
-    mode = recover ? 'run' : 'ready'
+    mode = 'ready'
     hideMenu()
   }
   function mute() {
@@ -328,7 +340,7 @@ async function boot() {
   $('pause').onclick = pause
   $('audio').onclick = mute
   $('resume').onclick = pause
-  $('restart').onclick = () => reset(false)
+  $('restart').onclick = restart
   $('assist').onclick = () => {
     assist = !assist
     $('assist').setAttribute('aria-pressed', String(assist))
@@ -356,7 +368,7 @@ async function boot() {
     if (mode === 'choice') {
       if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.add(e.code)
       if (e.code === 'Space') e.preventDefault()
-      if (e.code === 'KeyQ' && !e.repeat) chooseRewind(true)
+      if (e.code === 'KeyR' && !e.repeat) chooseRewind(true)
       return
     }
     if (mode === 'impact') return
@@ -375,7 +387,6 @@ async function boot() {
     if (e.code === 'Escape' || e.code === 'KeyP') pause()
     if (e.code === 'KeyM') mute()
     if (e.code === 'KeyC') cycle()
-    if (e.code === 'KeyR') reset(true)
     if (mode === 'pause' || mode === 'finish') return
     keys.add(e.code)
     if (enabled) audio.start()
@@ -457,13 +468,13 @@ async function boot() {
     camera.updateProjectionMatrix()
   }
   function advance(input) {
-    if (!assisted && p.elapsed <= 600) record(commands, input, assist)
+    if (rewindsLeft === rewindLimit && p.elapsed <= 600) record(commands, input, assist)
     step(p, input, 1 / hz, assist)
     const turn = at(p.s).a + p.dir * 0.82 + p.slide * 0.175
     rig.dir = chase(rig.dir, turn, 7.1, 1 / hz)
     rig.front -= (p.speed * 2.92) / hz
     rig.rear -= (p.speed * 2.92 * (1 + p.wheelSlip)) / hz
-    return history.record(p, rig)
+    if (rewindsLeft > 0) return history.record(p, rig)
   }
   function loop(now) {
     if (mode === 'ready' && prev && now - prev < 33) {

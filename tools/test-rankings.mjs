@@ -1,16 +1,12 @@
 import assert from 'node:assert/strict'
 import { spawn, step, length, at, settle } from '../src/drive.js'
-import { version, recover, record, quantize } from '../src/replay.js'
+import { version, record, quantize } from '../src/replay.js'
 import { verify, InvalidRun, rank, update, display } from '../server/rankings.js'
 
-function replay(rescue) {
-  let p = spawn()
+function replay() {
+  const p = spawn()
   const commands = []
   for (let i = 0; i < 36000 && p.s < length; i++) {
-    if (i === 319 && rescue) {
-      p = recover(p)
-      commands.push([0])
-    }
     const steer = at(p.s + p.speed * 0.48).k * p.speed - p.dir * 1.62 - p.offset * 0.09
     const input = quantize({ gas: 1, steer, hand: i >= 1200 && i < 1250, brake: 0 })
     const assist = i < 4500
@@ -24,13 +20,14 @@ function replay(rescue) {
   assert.equal(result.score, p.points)
   return { info, result }
 }
-const { info, result } = replay(false)
-replay(true)
+const { info, result } = replay()
 for (const patch of [
   { name: '<svg>' },
   { course: 'other' },
   { token: 'bad' },
   { commands: [] },
+  // The retired recovery command must not work inside a ranked replay.
+  { commands: [info.commands[0], [0], ...info.commands.slice(1)] },
   { commands: [[72001, 0, 0, 0, 2]] },
   { commands: [[100, 1001, 0, 0, 3]] },
   { commands: [[1.1, 0, 0, 0, 0]] },
@@ -65,5 +62,5 @@ for (let i = 0; i < 128; i++) board = update(board, { ...result, id: String(i) }
 assert.equal(board.time.length, 100)
 assert.equal(board.drift.length, 100)
 console.log(
-  'Leaderboard passed: replay, recovery penalty, rejected inputs, two independent personal bests, concurrent submissions and top 100.',
+  'Leaderboard passed: replay, rejected inputs, two independent personal bests, concurrent submissions and top 100.',
 )

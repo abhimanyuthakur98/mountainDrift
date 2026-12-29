@@ -15,7 +15,7 @@ export function commentary() {
     sliding = tier = switchTime = 0
     close = missed = false
   }
-  function reset(recovered = false) {
+  function reset(rewinding = false) {
     previous = null
     hand = 0
     dragging = false
@@ -23,7 +23,7 @@ export function commentary() {
     lastRail = lastRepeat = -Infinity
     next = nextEntry = nextRoast = 0
     comeback = false
-    if (!recovered) halfway = false
+    if (!rewinding) halfway = false
   }
   reset()
 

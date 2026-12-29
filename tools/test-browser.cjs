@@ -117,6 +117,8 @@ async function test() {
     assert.equal(await page.evaluate(() => window.lastPreview.paused), true)
     assert.equal(await page.locator('#keys').isVisible(), true)
     assert.equal(await page.locator('#vol-voice').isVisible(), false)
+    assert.equal(await page.locator('#keys dt:has-text("Rewind") + dd').innerText(), 'R')
+    assert.doesNotMatch(await read('keys'), /recover|\bQ\b/i)
     await shot('controls')
     await click('setupPage')
     await page.locator('#vol-voice').fill('0')
@@ -147,8 +149,15 @@ async function test() {
     await k.press('c')
     await k.press('m')
     await tick(3)
+    // R does nothing in free driving. The old recovery added two seconds.
+    const ms = async () => {
+      const [minutes, seconds, millis] = (await read('time')).split(/[:.]/).map(Number)
+      return minutes * 60000 + seconds * 1000 + millis
+    }
+    const beforeR = await ms()
     await k.press('r')
     await tick(3)
+    assert(Math.abs((await ms()) - beforeR - 300) <= 1)
     await k.press('Escape')
     await click('assist')
     if (process.env.HIGH === '1') await click('quality')
@@ -239,8 +248,30 @@ async function test() {
     assert.equal(await read('time'), frozen)
     await page.waitForTimeout(250)
     await shot('broken')
+    const checkPromptSize = async () => {
+      const fits = await page.locator('#broken').evaluate((el) => el.scrollHeight <= el.clientHeight)
+      assert(fits, 'The rewind prompt should fit without scrolling')
+    }
+    await page.setViewportSize({ width: 568, height: 320 })
+    await checkPromptSize()
+    await shot('landscape')
+    await page.setViewportSize({ width: 1280, height: 720 })
+    const checkStock = async (n) => {
+      const expected = n === 1 ? '1 rewind left' : n + ' rewinds left'
+      assert.equal(await page.locator('#rewindsLeft').textContent(), expected)
+      assert.equal(await page.locator('#rewindBars .full').count(), n)
+      // The crash dialog hides the score while the decision is open.
+      assert.equal(await page.locator('#practice').evaluate((el) => el.hidden), n === 3)
+      if (n < 3) assert.equal(await page.locator('#practiceLeft').textContent(), expected)
+    }
+    await checkStock(3)
+    assert.equal(await page.locator('#rewind kbd').textContent(), 'R')
     await k.press('q')
+    assert.equal(await page.locator('#broken').isVisible(), true)
+    await k.press('r')
+    await k.press('r')
     await tick(10)
+    await checkStock(2)
     assert((await read('time')) < frozen)
     await shot('reverse')
     await tick(10)
@@ -260,7 +291,7 @@ async function test() {
     await click('restart')
     assert.equal(await page.locator('#practice').isVisible(), false)
     // Early incidents have less history available. Continuing keeps the clock and rank eligibility.
-    const earlyCrash = async () => {
+    const earlyCrash = async (left) => {
       await k.down('w')
       await tick(22)
       await k.down('a')
@@ -269,21 +300,57 @@ async function test() {
       await k.up('a')
       await k.up('Space')
       await k.up('w')
-      assert.match(await read('rewindLabel'), /TO START/i)
+      await checkStock(left)
+      assert.equal(await page.locator('#broken').isVisible(), left > 0)
+      if (left) assert.match(await read('rewindLabel'), /TO START/i)
     }
-    await earlyCrash()
+    await earlyCrash(3)
     await click('continueRun')
+    await checkStock(3)
     const continued = await read('time')
     await tick(2)
     assert((await read('time')) > continued)
     assert.equal(await page.locator('#practice').isVisible(), false)
     await k.press('Escape')
     await click('restart')
-    await earlyCrash()
-    await click('rewind')
+    // Three returns to the start must still deplete the allowance.
+    for (let left = 3; left > 0; left--) {
+      await earlyCrash(left)
+      if (left === 2) await page.setViewportSize({ width: 568, height: 320 })
+      if (left === 1) await page.setViewportSize({ width: 320, height: 568 })
+      await checkPromptSize()
+      await page.waitForTimeout(220)
+      await shot('left-' + left)
+      if (left === 2) await k.press('r')
+      else await click('rewind')
+      await tick(38)
+      assert.equal(await read('time'), '00:00.000')
+      assert.equal(await page.locator('#transport').isVisible(), false)
+      await checkStock(left - 1)
+      if (left === 2) {
+        await k.press('Escape')
+        await click('rewindPref')
+        await click('rewindPref')
+        await click('resume')
+        await checkStock(1)
+        await tick(1)
+      }
+    }
+    await shot('empty')
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await earlyCrash(0)
+    const afterCrash = await ms()
+    await k.press('r')
+    await tick(3)
+    assert(Math.abs((await ms()) - afterCrash - 300) <= 1)
+    await checkStock(0)
+    // Only a fresh attempt replenishes the three uses.
+    await k.press('Escape')
+    await click('restart')
+    await earlyCrash(3)
+    await k.press('r')
     await tick(38)
-    assert.equal(await read('time'), '00:00.000')
-    assert.equal(await page.locator('#transport').isVisible(), false)
+    await checkStock(2)
     await opening()
     for (let i = 0; i < commands.length; i += 64) await drive(commands.slice(i, i + 64))
     await k.up('w')
@@ -296,7 +363,9 @@ async function test() {
     await click('restart')
     await k.press('m')
     await tick(2)
-    console.log('Rewind passed: impact, rewind, clock, countdown, continue and unranked finish.')
+    console.log(
+      'Rewind passed: R, three-use limit, uninterrupted fourth crash, restart, countdown and unranked finish.',
+    )
     // Landscape phones keep the sound mixer on its own page.
     await page.setViewportSize({ width: 844, height: 390 })
     await k.press('Escape')

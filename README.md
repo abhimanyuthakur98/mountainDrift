@@ -21,9 +21,8 @@ Hold **W**. At roughly 65 km/h, press **D** and **Space** together for about 0.4
 | Steer | A / D or ← / → | Touch arrows or left stick |
 | Handbrake | Space | Drift button or bottom face button |
 | Change view | C | View setting in the pause menu |
-| Rewind after losing a streak | Q | Rewind button or left gamepad face button |
+| Rewind after losing a streak | R | Rewind button or left gamepad face button |
 | Continue after a crash | Enter / Esc | Continue run or right gamepad face button |
-| Recover at the same distance | R | Adds two seconds and clears the current chain |
 | Pause or resume | Esc or P | Pause button |
 | Mute or unmute | M | Speaker button |
 | Global leaderboard | L | Trophy button |
@@ -35,7 +34,9 @@ The timer starts with the throttle. Drifts above 9° and 8 m/s score according t
 
 The HUD grades active chains from **Good** through **Great**, **Insane**, **Legendary** and **Godlike** based on sliding time and multiplier. Get within 18 cm of the rail during a drift at 12 m/s or faster and clear it by half a metre for **+150** once per chain. Switch direction through neutral in 0.38 s or less after at least 0.3 s on one side at a switch speed of at least 13 m/s for **+250**. Perfect switches have a one-second cooldown. Both bonuses stay at risk until banked and use the same scoring code on the server.
 
-A collision that loses at least one whole point slows the car briefly and shows the lost points, drift duration and multiplier. **Continue run** keeps leaderboard eligibility. **Rewind** is free and switches this attempt to unranked practice, with a separate local best. The game winds back to the state five seconds before impact, including the points and multiplier at that instant. Early crashes go back as far as the start or last recovery. After repeated rewinds the available history may be shorter. The countdown gives you time to set up your next move. Restart to compete again.
+Each run starts with **three rewinds**. When a rail hit costs at least one unbanked point, the game shows the lost streak and how many rewinds remain. Press **R** or select **Rewind** to go back up to five seconds before impact, including the points and multiplier at that instant. An early crash or a previous rewind may leave less history. Rewinding to the start still uses one rewind. The countdown gives you time to set up your next move.
+
+**Continue run** costs nothing and preserves your current leaderboard eligibility. Using any rewind switches the attempt to unranked practice with its own local best. After the third rewind, crashes clear unbanked points without interrupting the drive. **Restart run** restores all three rewinds and starts a fresh ranked attempt.
 
 Turn off **Rewind prompts** in Settings to drive through all collisions. This preference stays on your device.
 
@@ -60,7 +61,7 @@ The overhead sequence near **5:20** informed the quick initial rotation, the sha
 
 ## Leaderboard
 
-The server repeats the recorded 120 Hz input changes with the same course, assist settings and two-second recovery penalties. It computes the results itself and keeps only the best 100 per category in a private Vercel Blob. Each player's best time and highest score can come from different attempts. Ties use the other metric. The stored records contain the nickname, a pseudonymous browser ID and the two values. Raw inputs are discarded after verification.
+The server repeats the recorded 120 Hz input changes with the same course and assist settings. It computes the results itself and keeps only the best 100 per category in a private Vercel Blob. Each player's best time and highest score can come from different attempts. Ties use the other metric. The stored records contain the nickname, a pseudonymous browser ID and the two values. Raw inputs are discarded after verification.
 
 Each browser profile and site origin gets a separate ID. Clearing site data or switching between the Vercel and GitHub Pages links creates another identity. Nicknames can repeat. There are no verified accounts or prizes. Replay verification catches invented numbers and unfinished runs, but scripted inputs remain possible.
 
@@ -79,6 +80,6 @@ Use Node 22 or newer. Run `npm ci`, then `npm test` and `npm run build:web` to p
 
 Edit the files in `src/` and rebuild the standalone page with `node build.mjs`. The build accepts a path to esbuild in the `ESBUILD` environment variable, a workspace copy at `.work/package/esbuild.exe`, or the esbuild package installed by `npm install`.
 
-Run `node tools/test-drive.mjs` for the physics, scoring, impact, recovery and route tests. Run `node tools/test-browser.cjs` with Playwright installed and a Chromium browser available. The optional `CHROME_PATH` variable selects a Chrome executable. Set `HIGH=1` for a full High graphics run, or leave it unset for the Lite run. Both start in High mode and test switching quality. This test uses a controlled clock to replay keyboard inputs through the packaged game and checks for a complete run, a ×5 multiplier, restart and console errors.
+Run `node tools/test-drive.mjs` for the physics, scoring, impact, recovery and route tests. Run `node tools/test-browser.cjs` with Playwright installed and a Chromium browser available. The optional `CHROME_PATH` variable selects a Chrome executable. Set `HIGH=1` for a full High graphics run, or leave it unset for the Lite run. Both start in High mode and test switching quality. This test uses a controlled clock to replay keyboard inputs through the packaged game and checks for a complete run, a ×5 multiplier, the rewind limit, restart and console errors.
 
 The study can be regenerated with Python, NumPy and OpenCV. Run `python tools/analyze.py`, then `python tools/corner.py`, then `node tools/build-study.mjs` from the project root. The source MP4 is read only. Frame numbering begins at zero and timestamps are based on 24000/1001 fps. The nose and tail measurements in `tools/corner.py` apply only to this clip.
