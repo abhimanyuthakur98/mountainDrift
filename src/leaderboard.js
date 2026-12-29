@@ -1,6 +1,7 @@
 import { $, points, time } from './hud.js'
 import { activeTrack } from './drive.js'
 import { boardURL as endpoint } from './garage.js'
+import { fleet } from './career.js'
 import { division } from './progression.js'
 
 export function leaderboard(garage) {
@@ -99,7 +100,7 @@ export function leaderboard(garage) {
       if (post) {
         if (value.earned) {
           valueEarned = true
-          showPayout(value.earned)
+          showPayout(value)
         }
         submitted = true
         notice = 'Verified   ·   ' + points(value.score) + ' pts   /   ' + time((value.ms + 0.01) / 1000)
@@ -113,17 +114,33 @@ export function leaderboard(garage) {
         loading = false
         if (post) {
           if (!submitted) $('earnings').textContent = 'Sync incomplete. Retry in rankings.'
-          else if (!valueEarned) $('earnings').textContent = 'Garage synced'
+          else if (!valueEarned && !$('earnings').textContent.includes('Garage saved'))
+            $('earnings').textContent = 'Garage synced'
           setAction(submitted ? 'Verified · View rankings' : 'Post failed · Retry')
         }
         show(tab)
       }
     }
   }
-  function showPayout(earned) {
+  function showPayout({ earned, career }) {
     $('earnings').textContent = earned
       ? '+' + points(earned) + ' CR · Garage saved'
       : 'Garage synced · Replay already saved'
+    if (!career) return
+    $('earnings').textContent += ' · +' + career.xp + ' XP'
+    const details = []
+    if (career.leveled) details.push('Level ' + career.level + ' reached')
+    if (career.unlocks.length)
+      details.push(
+        career.unlocks.map((id) => fleet[id].name + ' ' + fleet[id].badge).join(' & ') + ' unlocked',
+      )
+    if (career.completed.length)
+      details.push('Daily ×' + career.completed.length + ' · ' + career.bonus + ' bonus CR included')
+    if (details.length) {
+      const note = document.createElement('small')
+      note.textContent = details.join('   /   ')
+      $('earnings').append(note)
+    }
   }
   $('rankClass').onclick = () => {
     group = group === 'stock' ? 'tuned' : 'stock'

@@ -19,7 +19,8 @@
 <canvas id="game" aria-label="Mountain Drift. A downhill drift run in Japan. Press W to accelerate and Escape for controls."></canvas>
 <main id="home" hidden>
   <nav>
-    <button id="profileButton" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2z"/></svg><b id="profileLabel">Enter driver name</b><svg class="pencil" viewBox="0 0 24 24"><path d="M4 16L16 4l4 4L8 20l-5 1zm9-9 4 4"/></svg></button>
+    <button id="profileButton" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2z"/></svg><span id="homeLevel">LV 1</span><b id="profileLabel">Enter driver name</b><svg class="pencil" viewBox="0 0 24 24"><path d="M4 16L16 4l4 4L8 20l-5 1zm9-9 4 4"/></svg></button>
+    <button id="dailyButton" aria-haspopup="dialog" aria-label="Daily challenges"><svg viewBox="0 0 24 24"><path d="M3 5h18v16H3zM8 2v6m8-6v6M3 10h18m-13 5 3 3 5-5"/></svg><span>Daily</span><b id="dailyCount"></b></button>
     <button id="garageButton" aria-haspopup="dialog" aria-label="Garage"><svg viewBox="0 0 24 24"><path d="M2 21V7l10-5 10 5v14h-3V10H5v11zM8 13h8m-8 4h8m-8 4h8"/></svg><span>Garage</span><b id="wallet"></b></button>
     <button id="homeRanks" aria-label="Leaderboard"><svg viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0zM6 5H2q0 7 5 7m11-7h4q0 7-5 7M12 15v5m-4 1h8"/></svg><span>Leaderboard</span></button>
     <button id="homeSettings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><path d="M10 2h4l.7 2.4 2 .9 2.4-1.1 2.1 3.5L19.5 10l.1 3.5 1.8 2.1-2.2 3.7-2.7-.8-2 1.1L14 22h-4l-.6-2.5-2.1-1-2.6.8-2.1-3.6 1.8-2.1V10L2.8 7.7l2.1-3.5 2.4 1.1 2-.9z"/></svg><span>Settings</span></button>
@@ -43,12 +44,42 @@
 <dialog id="tuning" class="panel" aria-labelledby="garageTitle">
   <div class="heading"><h2 id="garageTitle">Garage</h2><button id="closeGarage" aria-label="Close garage"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
   <div class="garageStats"><b id="balance"></b><span id="garageMeta"></span></div>
+  <div id="careerMeter">
+   <div><b id="careerLevel"></b><span id="xpCount"></span></div>
+   <progress id="xpBar" value="0" max="250" aria-label="XP towards next level"></progress>
+   <small id="nextUnlock"></small>
+  </div>
+  <div id="garageTabs" role="group" aria-label="Garage pages">
+    <button data-tab="tune" aria-pressed="true">Tune</button>
+    <button data-tab="cars" aria-pressed="false">Cars</button>
+    <button data-tab="paint" aria-pressed="false">Paint</button>
+    <button data-tab="daily" aria-pressed="false">Daily</button>
+  </div>
+  <div id="carSpecs">
   <button id="garageNext" title="Change car"><span id="garageModel"></span><svg viewBox="0 0 24 24"><path d="M4 7h16l-4-4m4 14H4l4 4"/></svg></button>
   <small id="traits"></small>
+  </div>
+  <section id="tunePage">
   <div id="buildChoice"><b id="classLabel"></b><button id="loadout"></button></div>
   <div id="garageParts"></div>
-  <div id="garageNotice" role="status"></div>
-  <small>Each purchase fits one level. Finish within 10 minutes without rewinding for 300 CR plus 1 CR per 100 drift points, up to 1,000 CR. Stock and tuned runs rank separately.</small>
+  <small class="garageHint">Three levels per part. Stock and tuned runs rank separately. Finish within 10 minutes without rewinding for 300–1,000 CR plus daily bonuses.</small>
+  </section>
+  <section id="carsPage" hidden>
+    <div class="sectionLabel"><b>Collection</b><span id="carCount"></span></div>
+    <div id="carList"></div>
+    <small class="garageHint">Choose a car to drive it. Select a locked car to preview it. Level rewards unlock automatically.</small>
+  </section>
+  <section id="paintPage" hidden>
+    <div class="sectionLabel"><b id="paintName"></b><button id="factory">Factory paint</button></div>
+    <div id="paints" role="group" aria-label="Choose paint"></div>
+    <small class="garageHint">Select a finish to apply it. Paint is free and saved separately for each car.</small>
+  </section>
+  <section id="dailyPage" hidden>
+    <div class="sectionLabel"><b>Daily challenges</b><span id="resetTime"></span></div>
+    <div id="dailyList"></div>
+    <small class="garageHint">Finish in 10 minutes without rewinding. Only the drift time adds up across runs. Other goals take one run. Bonuses apply automatically. New goals at midnight UTC.</small>
+  </section>
+  <div id="garageNotice" role="status" aria-live="polite"></div>
 </dialog>
 <dialog class="panel" id="profile" aria-labelledby="profileTitle">
   <div class="heading"><h2 id="profileTitle">Driver</h2><button id="closeProfile" aria-label="Close driver settings"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
@@ -168,7 +199,7 @@
         <h3>Linking drifts</h3>
         <p>Tap the handbrake as you turn, then stay on the gas. Lift or countersteer to catch the slide. Link corners for a multiplier. Quick switches earn 250 points and near misses earn 150. A crash costs unbanked points. You get three rewinds per run. Using one makes the run unranked.</p>
         <h3>Car credits</h3>
-        <p class="credits"><a href="https://sketchfab.com/3d-models/nissan-skyline-r34-gt-r-ff8fb2251dfa4bb9979e7022c5a6666c" target="_blank" rel="noopener">Nissan Skyline R34 GT-R</a> and <a href="https://sketchfab.com/3d-models/mazda-rx-7-fd-d35ff630df614771b82e7b2f59035b1e" target="_blank" rel="noopener">Mazda RX-7 FD</a> by Lexyc16, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Meshes optimized, refinished and animated for Mountain Drift.</p>
+        <p class="credits"><a href="https://sketchfab.com/3d-models/nissan-skyline-r34-gt-r-ff8fb2251dfa4bb9979e7022c5a6666c" target="_blank" rel="noopener">Nissan Skyline R34 GT-R</a>, <a href="https://sketchfab.com/3d-models/mazda-rx-7-fd-d35ff630df614771b82e7b2f59035b1e" target="_blank" rel="noopener">Mazda RX-7 FD</a>, <a href="https://sketchfab.com/3d-models/toyota-corolla-ae86-trueno-fe02fba6302e450ea8424591493341ea" target="_blank" rel="noopener">Toyota Corolla AE86 Trueno</a>, <a href="https://sketchfab.com/3d-models/nissan-silvia-s13-e398ad20e83d42e581ab43438d5b6e49" target="_blank" rel="noopener">Nissan Silvia S13</a>, and <a href="https://sketchfab.com/3d-models/honda-nsx-1990-1cc15628a00a4739a6b6c01128927c8d" target="_blank" rel="noopener">Honda NSX 1990</a> by Lexyc16, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Meshes optimized, refinished and animated for Mountain Drift.</p>
       </div>
     </div>
     <div id="results"></div><div id="earnings" aria-live="polite"></div>

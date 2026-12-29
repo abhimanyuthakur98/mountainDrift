@@ -10,17 +10,33 @@ export function overlook(camera, car, seconds, tuning = false) {
   const portrait = camera.aspect <= 1
   const width = portrait ? 5.88 : Math.max(8.32, camera.aspect * 4.37)
   const z = 6.97 + 0.095 * Math.sin(seconds * 0.29)
-  const show = tuning && window.innerWidth > 820
+  const sheet = tuning && portrait && window.innerWidth <= 820
+  const show = tuning && !sheet
+  const drawer = window.innerWidth <= 820 ? window.innerWidth * 0.49 : 450
   const spacing = show
-    ? Math.max(0.85, (6.9 * 9.4) / (width * (1 - 450 / window.innerWidth) * 1.55) - 6)
+    ? Math.max(0.85, (6.9 * 9.4) / (width * (1 - drawer / window.innerWidth) * 1.55) - 6)
     : 0
-  const x = show ? -((width * 225) / window.innerWidth) * (1 + spacing / z) + 0.32 : portrait ? 0.255 : 1.46
+  const x = show
+    ? -((width * drawer) / 2 / window.innerWidth) * (1 + spacing / z) + 0.32
+    : portrait
+      ? 0.255
+      : 1.46
   const pan = 0.16 * Math.sin(seconds * 0.19)
   car.root.visible = true
   car.root.position.set(x, 0.012, -spacing)
   car.root.rotation.set(0, (show ? 2.48 : 2.245) - (tuning ? 0.25 : 0.018) * Math.sin(seconds * 0.19), 0)
   camera.position.set(pan, 1.39 + 0.064 * Math.cos(seconds * 0.22), z)
   camera.lookAt(0, portrait ? 0.69 : 0.972, 0)
+  if (sheet)
+    camera.setViewOffset(
+      window.innerWidth,
+      window.innerHeight,
+      0,
+      window.innerHeight * 0.3,
+      window.innerWidth,
+      window.innerHeight,
+    )
+  else if (camera.view?.enabled) camera.clearViewOffset()
   camera.fov = (2 * Math.atan(width / (2 * camera.aspect * z)) * 180) / Math.PI
   camera.updateProjectionMatrix()
 }

@@ -94,6 +94,34 @@ async function test() {
     assert.equal((await read('classLabel')).toLowerCase(), 'stock')
     assert.equal(await page.locator('#garageParts .part').count(), 5)
     await shot('garagePanel')
+    const chooseTab = (tab) => page.locator('[data-tab="' + tab + '"]').evaluate((b) => b.click())
+    await chooseTab('cars')
+    assert.equal(await page.locator('#carList button').count(), 5)
+    for (const id of ['ae86', 's13', 'nsx']) {
+      await page.locator('[data-car="' + id + '"]').evaluate((b) => b.click())
+      await page.waitForFunction(() => !document.getElementById('garageNext').disabled, null, {
+        polling: 50,
+      })
+      assert.match(await read('garageNotice'), /preview only/i)
+      assert.equal(await page.locator('#badge').textContent(), 'R34')
+      await tick(2)
+      await shot(id)
+    }
+    await chooseTab('paint')
+    assert.equal(await page.locator('#paints button').count(), 12)
+    if (!process.env.GAME_URL) {
+      await page.locator('[data-paint="7"]').evaluate((b) => b.click())
+      assert.match(await read('paintName'), /sakura/i)
+      await tick(2)
+      await shot('paint')
+      await click('factory')
+      assert.match(await read('paintName'), /bayside blue/i)
+    }
+    await click('closeGarage')
+    await click('dailyButton')
+    assert.equal(await page.locator('#dailyList .goal').count(), 3)
+    assert.equal(await page.locator('#dailyCount').textContent(), '0/3')
+    await shot('daily')
     await click('closeGarage')
     await click('brand')
     assert.equal(await read('routeLength'), '3.02 KM')
@@ -332,6 +360,12 @@ async function test() {
       { polling: 100, timeout: 25000 },
     )
     console.log('Verified private finish:', await read('earnings'))
+    assert.match(await read('earnings'), /XP/)
+    assert.match(await read('earnings'), /AE86/)
+    assert.equal(await page.locator('#homeLevel').textContent(), 'LV 2')
+    assert.equal(await page.locator('[data-car="ae86"] em').textContent(), 'Drive')
+    assert((await page.locator('#dailyList .complete').count()) >= 2)
+    await shot('careerFinish')
     await restart()
     await tick(2)
     assert.equal(await read('distance'), '3.55')

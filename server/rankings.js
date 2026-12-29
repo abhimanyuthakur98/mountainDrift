@@ -1,3 +1,4 @@
+import { metrics } from '../src/career.js'
 import { guestId } from './auth.js'
 import { validBuild, stock, handling } from '../src/progression.js'
 import { spawn, step, settle, trackFor } from '../src/drive.js'
@@ -7,7 +8,7 @@ export class InvalidRun extends Error {}
 const reject = (when, message = 'Invalid replay. Please start a new run.') => {
   if (when) throw new InvalidRun(message)
 }
-export function verify({ course, name, token, commands, car = 'r34', levels = stock }, identity) {
+export function verify({ course, name, token, commands, car = 'r34', levels = stock }, identity, stats) {
   reject(!validBuild(car, levels), 'Unknown car or upgrade level.')
   const setup = handling(car, levels)
   const track = trackFor(course)
@@ -33,6 +34,7 @@ export function verify({ course, name, token, commands, car = 'r34', levels = st
   }
   reject(p.s < length || !Number.isFinite(p.points + p.elapsed + p.bank + p.s), 'This run did not finish.')
   settle(p)
+  if (stats) Object.assign(stats, metrics(p))
   return {
     id,
     car,

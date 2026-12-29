@@ -1,16 +1,43 @@
-// Convert the two credited source GLBs into compact, indexed body panels.
+// Convert the credited source GLBs into compact, indexed body panels.
 import fs from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { T } from '../src/mesh.js'
 const [id, file] = process.argv.slice(2)
-if (!['fd', 'r34'].includes(id)) throw Error('Expected fd or r34 and a source GLB')
+const imports = {
+  ae86: {
+    source: 'fe02fba6302e450ea8424591493341ea',
+    center: [0.035, -0.943, -0.364],
+    scale: [0.46, 0.455, 0.44],
+    axles: [0.74, 0.309, -1.27, 1.156],
+    surfaces: 'paint trim red marker chrome glass optic trim red alloy rubber rubber - - - -',
+  },
+  s13: {
+    source: 'e398ad20e83d42e581ab43438d5b6e49',
+    center: [3.245, 0.96, 1.549],
+    scale: [0.748, 0.748, 0.735],
+    axles: [0.737, 0.324, -1.285, 1.184],
+    surfaces:
+      'trim paint marker optic chrome silver trim trim glass red red silver marker mesh trim trim silver cover trim rotor rubber trim - chrome',
+  },
+  nsx: {
+    source: '1cc15628a00a4739a6b6c01128927c8d',
+    center: [0, 0.519, 0.871],
+    scale: [1.5, 1.5, 1.48],
+    axles: [0.79, 0.301, -1.297, 1.237],
+    surfaces:
+      'trim paint glass trim trim red trim cover trim optic silver rubber alloy rotor alloy chrome - - trim marker',
+  },
+}
+const extra = imports[id]
+if (!extra && !['fd', 'r34'].includes(id)) throw Error('Unknown car')
 const fd = id === 'fd'
 const bytes = fs.readFileSync(file)
 const end = 20 + bytes.readUInt32LE(12)
 const g = JSON.parse(bytes.toString('utf8', 20, end))
 if (
+  !g.asset.extras.license.startsWith('CC-BY-4.0 ') ||
   !g.asset.extras.source.endsWith(
-    fd ? 'd35ff630df614771b82e7b2f59035b1e' : 'ff8fb2251dfa4bb9979e7022c5a6666c',
+    extra?.source ?? (fd ? 'd35ff630df614771b82e7b2f59035b1e' : 'ff8fb2251dfa4bb9979e7022c5a6666c'),
   )
 )
   throw Error('Wrong GLB')
@@ -46,11 +73,22 @@ function visit(i, parent) {
     const vertices = []
     for (let j = 0; j < positions.length; j += 3) {
       const pos = new T.Vector3().fromArray(positions, j).applyMatrix4(m)
-      if (fd) pos.set((1.623 - pos.x) * 1.495, (pos.y + 1.16) * 1.52, (0.838 - pos.z) * 1.5)
+      if (extra) {
+        const [x, y, z] = extra.center,
+          [sx, sy, sz] = extra.scale
+        pos.set((x - pos.x) * sx, (pos.y - y) * sy, (z - pos.z) * sz)
+      } else if (fd) pos.set((1.623 - pos.x) * 1.495, (pos.y + 1.16) * 1.52, (0.838 - pos.z) * 1.5)
       else pos.set((1.771 - pos.x) * 1.395, (pos.y - 0.265) * 1.4, (0.751 - pos.z) * 1.38)
       const normal = new T.Vector3().fromArray(normals, j).applyNormalMatrix(norm)
       normal.x *= -1
       normal.z *= -1
+      // Raise the paired NSX lamp assemblies about their rear hinge.
+      if (id === 'nsx' && /^Object_1[1-5]$/.test(n.name)) {
+        const hinge = new T.Vector3(0, 0.655, -1.56),
+          axis = new T.Vector3(1, 0, 0)
+        pos.sub(hinge).applyAxisAngle(axis, 0.44).add(hinge)
+        normal.applyAxisAngle(axis, 0.44)
+      }
       vertices.push({ pos, normal })
     }
     if (m.determinant() < 0)
@@ -62,58 +100,67 @@ function visit(i, parent) {
 for (const i of g.scenes[g.scene || 0].nodes) visit(i, new T.Matrix4())
 // Recover the axles of the merged OBJ and batch all static parts by finish.
 // Both exports use +Z forward. Convert to metres with -Z forward for the game.
-const surfaces = fd
-  ? [
-      'paint',
-      'trim',
-      'chrome',
-      'optic',
-      'glass',
-      'cover',
-      'smoke',
-      'red',
-      'red',
-      'marker',
-      'trim',
-      'trim',
-      'trim',
-      'rubber',
-      'alloy',
-      'rotor',
-    ]
-  : [
-      'cover',
-      'paint',
-      'trim',
-      'trim',
-      'chrome',
-      'silver',
-      'glass',
-      'mesh',
-      'tail',
-      'rubber',
-      'marker',
-      'alloy',
-      'trim',
-      'red',
-      'chrome',
-    ]
+const surfaces = extra
+  ? extra.surfaces.split(' ')
+  : fd
+    ? [
+        'paint',
+        'trim',
+        'chrome',
+        'optic',
+        'glass',
+        'cover',
+        'smoke',
+        'red',
+        'red',
+        'marker',
+        'trim',
+        'trim',
+        'trim',
+        'rubber',
+        'alloy',
+        'rotor',
+      ]
+    : [
+        'cover',
+        'paint',
+        'trim',
+        'trim',
+        'chrome',
+        'silver',
+        'glass',
+        'mesh',
+        'tail',
+        'rubber',
+        'marker',
+        'alloy',
+        'trim',
+        'red',
+        'chrome',
+      ]
 const groups = new Map()
 for (const { mat, vertices, indices } of parts) {
   const finish = surfaces[mat]
+  if (!finish) throw Error('Unmapped surface')
+  // Skip original license plates and decals. The game renders its own.
+  if (finish === '-') continue
   const wheel = ['rubber', 'alloy', 'rotor'].includes(finish)
   for (let i = 0; i < indices.length; i += 3) {
     const { x, z } = vertices[indices[i]].pos
-    const pivot = wheel
-      ? [
-          Math.sign(x) * (fd ? 0.733 : 0.726),
-          fd ? 0.334 : 0.329,
-          z < 0 ? (fd ? -1.313 : -1.371) : fd ? 1.149 : 1.278,
-        ]
-      : null
+    const pivot =
+      wheel && extra
+        ? [Math.sign(x) * extra.axles[0], extra.axles[1], extra.axles[z < 0 ? 2 : 3]]
+        : wheel
+          ? [
+              Math.sign(x) * (fd ? 0.733 : 0.726),
+              fd ? 0.334 : 0.329,
+              z < 0 ? (fd ? -1.313 : -1.371) : fd ? 1.149 : 1.278,
+            ]
+          : null
     let name = finish
-    if (!fd && mat === 5 && z < 0) name = 'optic'
+    if (!fd && !extra && mat === 5 && z < 0) name = 'optic'
     if (fd && mat === 8 && z < 0) name = 'optic'
+    if (id === 'ae86' && mat === 4 && z > 0) name = 'red'
     const key = name + String(pivot)
     if (!groups.has(key)) groups.set(key, { name, pivot, xyz: [], norm: [], ix: [], ids: new Map() })
     const { xyz, norm, ix, ids } = groups.get(key)

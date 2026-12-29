@@ -1,7 +1,10 @@
 import { T, mesh, glow } from './mesh.js'
 import { weather } from './weather.js'
 
-export function lighting(body, mats, fd) {
+export function lighting(body, mats, id, mount) {
+  const fd = id === 'fd',
+    [x, y, z] = mount.light,
+    [sx, sy, sz] = mount.stop
   const lamps = new T.Group()
   const map = glow(),
     beams = [],
@@ -17,14 +20,12 @@ export function lighting(body, mats, fd) {
   }
   for (const side of [-1, 1]) {
     const beam = new T.SpotLight(0xe0eeff, 0, 46, 0.366, 0.74, 1.55)
-    beam.position.set(side * 0.6, 0.68, fd ? -2.24 : -2.38)
+    beam.position.set(side * x, Math.max(0.62, y), Math.min(-2.26, z - 0.27))
     beam.target.position.set(side * 1.3, -0.72, -17.5)
     lamps.add(beam, beam.target)
-    const halo = fd
-      ? flare(side * 0.61, 0.54, -2.095, 0.91, 0.42, 0xcde4ff)
-      : flare(side * 0.49, 0.65, -2.18, 1.06, 0.44, 0xcde4ff)
+    const halo = flare(side * x, y, z - 0.066, fd ? 0.91 : 1.06, 0.44, 0xcde4ff)
     beams.push({ beam, halo })
-    stops.push(flare(side * 0.54, fd ? 0.78 : 0.85, fd ? 2.03 : 2.24, 0.8, 0.41, 0xff1707))
+    stops.push(flare(side * sx, sy, sz, 0.8, 0.41, 0xff1707))
   }
   return {
     lamps,
@@ -37,7 +38,7 @@ export function lighting(body, mats, fd) {
       mats.optic.emissiveIntensity = on ? 3.4 : 0
       const b = Math.max(p.brake, -p.wheelSlip * 0.47)
       mats.tail.emissiveIntensity = 1.3 + 3.9 * b
-      mats.red.emissiveIntensity = (fd ? 1.1 : 0.08) + 3 * b
+      mats.red.emissiveIntensity = (id === 'r34' ? 0.08 : id === 'fd' ? 1.1 : 0.42) + 3 * b
       for (const stop of stops) stop.material.opacity = 0.24 + 0.62 * b
     },
   }

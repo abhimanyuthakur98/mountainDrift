@@ -6,13 +6,13 @@ Both links share a top 100 for each map and category. Click **Enter driver name*
 
 Open the driver profile in the upper left to link a guest save across devices with a private driver code. The Vercel game also supports Google and Apple when configured. [Provider setup and player save behavior](SIGN_IN.md). Offline play saves to this browser.
 
-Open [index.html](index.html) in Chrome or Edge with WebGL 2 enabled. The file includes both cars, courses, textures, fonts, shaders and sound synthesis. You can copy this one file to play offline. No server, login or package installation is needed.
+Open [index.html](index.html) in Chrome or Edge with WebGL 2 enabled. The file includes all five cars, both courses, textures, fonts, shaders and sound synthesis. You can copy this one file to play offline. No server, login or package installation is needed.
 
 ![The parking overlook at Hakone Pass](assets/preview.jpg)
 
 Click the map name below the title to change roads. Hakone Pass drops 276 metres over 3.55 km with 22 bends through autumn maples. Fuji Ridge drops 197 metres over 3.02 km with 16 bends, spring blossom, three steel bridges and a longer opening straight. Both courses are fictional.
 
-Use the car arrows to switch between the Nissan Skyline GT-R R34 and Mazda RX-7 FD. The R34 has stronger acceleration and a steadier chassis. The RX-7 has a shorter wheelbase, quicker steering response and more rotation on entry. Both use the same scoring rules. The game remembers the last car, route and weather on this browser. [Car models by Lexyc16, CC BY 4.0, with sources and changes](assets/cars/README.md).
+Use the car arrows to cycle through unlocked cars. Start with the Nissan Skyline GT-R R34 and Mazda RX-7 FD. The R34 has stronger acceleration and a steadier chassis. The RX-7 has a shorter wheelbase, quicker steering response and more rotation on entry. Both use the same scoring rules. The game remembers the last car, route and weather on this browser. [Car models by Lexyc16, CC BY 4.0, with sources and changes](assets/cars/README.md).
 
 ## First run
 
@@ -71,9 +71,24 @@ The overhead sequence near **5:20** informed the quick initial rotation, the sha
 - Web Audio synthesizes engine, intake, shifting, wind and tire slip. [Hakone Radio](assets/audio/README.md) adds 51 calls by two commentators, crash and high-angle slide cues and an original 48-second loop of **Redline**. The commentators react to switches, near misses, growing streaks and mistakes. The cue sheet documents the ElevenLabs voices, scripts and asset IDs. Press Esc to open the right-hand drawer. Use **Preview voice** to audition drift calls while paused and set Master, In-game, Commentary and Music levels. Short screens have a separate Audio tab. Levels persist on this browser. Commentary temporarily lowers the music.
 - The [artwork notes](assets/ARTWORK.md) include the built-in image generation prompts and saved texture paths. Three.js r180 and Barlow Condensed are bundled under their [MIT](vendor/THREE-LICENSE.txt) and [OFL](vendor/BARLOW-LICENSE.txt) licenses.
 
+## Driver levels and daily challenges
+
+**Garage → Cars** shows the collection. Select a locked car to preview its model. The garage keeps your current car selected for driving. **Garage → Paint** applies any of twelve free colors to the selected car. **Factory paint** restores its original color. Each car has a separate saved finish.
+
+| Driver level | XP | Automatic unlock | Handling |
+| --- | ---: | --- | --- |
+| 1 | 0 | Skyline R34 and RX-7 FD | Stability or easy rotation |
+| 2 | 250 | Toyota Trueno AE86 | Light, rewards preserving momentum |
+| 4 | 750 | Nissan Silvia S13 | Loose rear for longer slides |
+| 7 | 1,500 | Honda NSX NA1 | Mid-engine balance and sharp turn-in |
+
+Each level takes 250 XP. Finish within ten minutes without rewinding to earn 100 XP plus 1 XP per 500 drift points, up to 200 XP before bonuses. Existing profiles get 100 XP for every finish saved before this update. Levels continue after the last car unlocks.
+
+The **Daily** button shows three challenges with a countdown to midnight UTC. Drift time accumulates across eligible runs. Complete the featured map score and the rotating technical goal in individual runs. Each challenge pays once per day, up to 225 XP and 700 extra credits combined. The server determines the day on submission, checks car ownership and derives all measurements from the replay. Anonymous drivers can earn the same rewards privately. The offline edition uses the device clock and a separate local save.
+
 ## Garage and credits
 
-Start with **500 CR**. Completing a verified run within ten minutes without rewinding earns 300 CR plus 1 CR per 100 drift points, up to 1,000 CR in total. Open **Garage** to buy one of three levels for the engine, tires, brakes, suspension or steering. Each level costs 400, 800 or 1,400 CR respectively. Credits are shared, and parts belong to the selected car. Purchases fit immediately. Choose **Return to stock** or **Fit upgrades** at any time in the garage without paying again.
+Start with **500 CR**. Completing a verified run within ten minutes without rewinding earns 300 CR plus 1 CR per 100 drift points, up to 1,000 CR before daily bonuses. Open **Garage** to buy one of three levels for the engine, tires, brakes, suspension or steering. Each level costs 400, 800 or 1,400 CR respectively. Credits are shared, and parts belong to the selected car. Purchases fit immediately. Choose **Return to stock** or **Fit upgrades** at any time in the garage without paying again.
 
 The [handling and upgrade definitions](src/progression.js) are shared between the game and the server. Garage saves use version checks on concurrent purchases. Recent replay fingerprints keep resubmissions from paying twice. The browser cannot submit its own balance.
 
@@ -100,6 +115,6 @@ Use Node 22 or newer. Run `npm ci`, then `npm test` and `npm run build:web` to p
 
 Edit the files in `src/` and rebuild the standalone page with `node build.mjs`. The build accepts a path to esbuild in the `ESBUILD` environment variable, a workspace copy at `.work/package/esbuild.exe`, or the esbuild package installed by `npm install`.
 
-Run `node tools/test-phase3.mjs` for offline OAuth fixtures, save conflicts and build validation. Run `node tools/test-drive.mjs` for the physics, scoring, impact, recovery and route tests. Run `node tools/test-browser.cjs` with Playwright installed and a Chromium browser available. The optional `CHROME_PATH` variable selects a Chrome executable. Set `HIGH=1` for a full High graphics run, or leave it unset for the Lite run. Both start in High mode and test switching quality. This test uses a controlled clock to replay keyboard inputs through the packaged game and checks for a complete run, a ×5 multiplier, the rewind limit, restart and console errors.
+Run `node tools/test-phase3.mjs` for offline OAuth fixtures, save conflicts, all five cars on both roads, migration, paint, level locks and daily reward validation. Run `node tools/test-drive.mjs` for the physics, scoring, impact, recovery and route tests. Run `node tools/test-browser.cjs` with Playwright installed and a Chromium browser available. The optional `CHROME_PATH` variable selects a Chrome executable. Set `HIGH=1` for a full High graphics run, or leave it unset for the Lite run. Both start in High mode and test switching quality. This test uses a controlled clock to replay keyboard inputs through the packaged game and checks for a complete run, a ×5 multiplier, the rewind limit, restart and console errors.
 
 The study can be regenerated with Python, NumPy and OpenCV. Run `python tools/analyze.py`, then `python tools/corner.py`, then `node tools/build-study.mjs` from the project root. The source MP4 is read only. Frame numbering begins at zero and timestamps are based on 24000/1001 fps. The nose and tail measurements in `tools/corner.py` apply only to this clip.

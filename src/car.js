@@ -4,15 +4,51 @@ import { lacquer, rearLens } from './coachwork.js'
 import r34 from '../assets/cars/r34.car'
 import fdUrl from '../assets/cars/fd.car'
 
-export const garage = {
-  r34: { name: 'Nissan Skyline GT-R', badge: 'R34', file: r34 },
-  fd: { name: 'Mazda RX-7', badge: 'FD', file: fdUrl },
+import ae86 from '../assets/cars/ae86.car'
+import s13 from '../assets/cars/s13.car'
+import nsx from '../assets/cars/nsx.car'
+import { fleet, paints } from './career.js'
+
+const files = { r34, fd: fdUrl, ae86, s13, nsx }
+// Headlamp, stop lamp, number plate and exhaust mounts in chassis coordinates.
+const mounts = {
+  r34: {
+    light: [0.488, 0.655, -2.109],
+    stop: [0.54, 0.85, 2.24],
+    plate: [0.534, 2.308, '34-00'],
+    tip: [-0.425, 0.289, 2.297],
+  },
+  fd: {
+    light: [0.612, 0.541, -2.031],
+    stop: [0.54, 0.78, 2.03],
+    plate: [0.52, 2.183, '07-77'],
+    tip: [0.516, 0.302, 2.179],
+  },
+  ae86: {
+    light: [0.498, 0.733, -2.019],
+    stop: [0.52, 0.75, 2.055],
+    plate: [0.69, 2.062, '86-86'],
+    tip: [-0.41, 0.263, 2.095],
+  },
+  s13: {
+    light: [0.565, 0.577, -2.108],
+    stop: [0.55, 0.672, 2.103],
+    plate: [0.46, 2.252, '13-00'],
+    tip: [-0.391, 0.261, 2.207],
+  },
+  nsx: {
+    light: [0.55, 0.656, -1.91],
+    stop: [0.558, 0.721, 2.181],
+    plate: [0.418, 2.216, '90-01'],
+    tip: [-0.51, 0.237, 2.215],
+  },
 }
+export const garage = fleet
 
 // See tools/pack-car.mjs. Inflate once when selected and keep the other
 // chassis out of all rendering passes, including the reflection cameras.
 export async function loadPanels(id) {
-  const url = garage[id].file
+  const url = files[id]
   const res = await fetch(url)
   if (!res.ok) throw Error('Car download failed')
   const buf = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
@@ -86,12 +122,18 @@ function finishes(probe, fd) {
 }
 
 export function makeCar(probe, id, parts) {
-  const fd = id === 'fd'
+  const fd = id === 'fd',
+    mount = mounts[id]
   const root = new T.Group(),
     body = new T.Group(),
     tires = new Map()
   root.add(body)
   const mats = finishes(probe, fd)
+  function repaint(index) {
+    const shade = paints[index] || paints[fleet[id].paint]
+    mats.paint.color.set(shade[1])
+  }
+  repaint(fleet[id].paint)
   for (const { geo, name, pivot: coords } of parts) {
     let parent = body
     if (coords) {
@@ -115,12 +157,25 @@ export function makeCar(probe, id, parts) {
       body,
       new T.SphereGeometry(fd ? 0.042 : 0.049, 24, 12),
       mats.optic,
-      d * (fd ? 0.612 : 0.488),
-      fd ? 0.541 : 0.655,
-      fd ? -2.031 : -2.109,
+      d * mount.light[0],
+      mount.light[1],
+      mount.light[2],
     )
     lens.scale.z = 0.42
     lens.rotation.y = -d * 0.38
+    if (id === 'ae86') {
+      box(body, mats.optic, d * 0.497, 0.734, -2.014, 0.178, 0.081, 0.012)
+    }
+    if (id === 'nsx') {
+      // Wrap the brake lamps around the corner of the full-width rear fascia.
+      const panel = box(body, mats.trim, d * 0.396, 0.686, 2.127, 0.78, 0.134, 0.046)
+      panel.rotation.y = d * 0.065
+      for (let i = 0; i < 2; i++) {
+        const strip = box(body, mats.red, d * 0.528, 0.662 + i * 0.049, 2.15, 0.479, 0.029, 0.02)
+        strip.rotation.y = d * 0.065
+      }
+      box(body, mats.marker, d * 0.727, 0.685, 2.145, 0.07, 0.073, 0.012)
+    }
     if (fd) {
       for (const [x, z] of [
         [0.49, 2.013],
@@ -129,13 +184,37 @@ export function makeCar(probe, id, parts) {
         const light = mesh(body, new T.CircleGeometry(0.047, 32), mats.tail, x * d, 0.784, z)
         light.rotation.y = 0.32 * d
       }
-    } else {
+    } else if (id === 'r34') {
       const hub = new T.CylinderGeometry(0.021, 0.012, 0.025, 12)
       hub.rotateZ(Math.PI / 2)
       for (const { tire, pivot } of tires.values()) {
         if (Math.sign(pivot.position.x) !== d) continue
         mesh(tire, hub, mats.trim, d * 0.175)
       }
+    }
+  }
+  if (id === 's13') {
+    // The source wheels use a flat photo. Build a recessed five-spoke rim instead.
+    for (const { tire, pivot } of tires.values()) {
+      const side = Math.sign(pivot.position.x)
+      cylinder(tire, mats.silver, side * 0.105, 0, 0, 0.225, 0.022, 32).rotation.z = Math.PI / 2
+      cylinder(tire, mats.chrome, side * 0.129, 0, 0, 0.052, 0.05, 20).rotation.z = Math.PI / 2
+      mesh(tire, new T.TorusGeometry(0.218, 0.014, 8, 40), mats.alloy, side * 0.13, 0, 0).rotation.y =
+        Math.PI / 2
+      for (let i = 0; i < 5; i++) {
+        const a = (i * 2 * Math.PI) / 5
+        box(
+          tire,
+          mats.alloy,
+          side * 0.13,
+          Math.cos(a) * 0.122,
+          Math.sin(a) * 0.122,
+          0.024,
+          0.185,
+          0.045,
+        ).rotation.x = a
+      }
+      batch(tire)
     }
   }
   const tailGlow = glow()
@@ -149,15 +228,14 @@ export function makeCar(probe, id, parts) {
     c.font = 'bold 55px "Yu Gothic",sans-serif'
     c.fillText('す', 54, 185)
     c.font = 'bold 139px Arial'
-    c.fillText(fd ? '07-77' : '34-00', 287, 219)
+    c.fillText(mount.plate[2], 287, 219)
     for (const x of [75, 437]) {
       c.beginPath()
       c.arc(x, 47, 11, 0, 7)
       c.fill()
     }
   })
-  const plateZ = fd ? 2.183 : 2.308,
-    plateY = fd ? 0.52 : 0.534
+  const [plateY, plateZ] = mount.plate
   box(body, mats.trim, 0, plateY, plateZ - 0.034, 0.405, 0.208, 0.066)
   mesh(
     body,
@@ -167,13 +245,13 @@ export function makeCar(probe, id, parts) {
     plateY,
     plateZ,
   )
-  const tip = fd ? [0.516, 0.302, 2.179] : [-0.425, 0.289, 2.297]
+  const tip = mount.tip
   const [x, y, z] = tip
   cylinder(body, mats.chrome, x, y, z - 0.147, 0.082, 0.29, 40).rotation.x = Math.PI / 2
   cylinder(body, mats.trim, x, y, z - 0.002, 0.075, 0.01, 40).rotation.x = Math.PI / 2
   mesh(body, new T.TorusGeometry(0.079, 0.006, 6, 40), mats.chrome, x, y, z)
   batch(body)
-  const headlights = lighting(body, mats, fd)
+  const headlights = lighting(body, mats, id, mount)
   const spill = basic(0xff1208, {
     map: tailGlow,
     blending: T.AdditiveBlending,
@@ -209,6 +287,7 @@ export function makeCar(probe, id, parts) {
   return {
     root,
     body,
+    repaint,
     lamps: headlights.lamps,
     update(p, rig, lights = true) {
       headlights.update(lights, p)

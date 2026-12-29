@@ -1,5 +1,6 @@
 // Shared by the client and the authoritative 120 Hz replay.
-export const cars = ['r34', 'fd']
+import { cars, makeBuild, advance, owned, paints, dayAt } from './career.js'
+export { cars } from './career.js'
 export const parts = [
   ['Engine', 'Stronger pull out of corners', '+3% torque'],
   ['Tires', 'More cornering grip', '+1.5% grip'],
@@ -24,7 +25,7 @@ export function handling(car = 'r34', levels = stock) {
   if (!validBuild(car, levels)) throw Error('Invalid setup')
   const [power, grip, brake, damping, rack] = levels,
     fd = car === 'fd'
-  return {
+  const setup = {
     front: fd ? 1.22 : 1.27,
     rear: fd ? 1.24 : 1.39,
     inertia: fd ? 1.04 : 1.19,
@@ -38,16 +39,62 @@ export function handling(car = 'r34', levels = stock) {
     release: fd ? 0.89 : 1,
     shift: fd ? 0.145 : 0.17,
   }
+  if (car === 'ae86') {
+    Object.assign(setup, {
+      front: 1.17,
+      rear: 1.25,
+      inertia: 0.96,
+      steer: 1.07,
+      rotation: 1.07,
+      release: 0.92,
+      shift: 0.155,
+    })
+    setup.power *= 0.888
+    setup.grip *= 0.985
+    setup.response *= 1.16
+    setup.braking *= 1.06
+  }
+  if (car === 's13') {
+    Object.assign(setup, {
+      front: 1.27,
+      rear: 1.21,
+      inertia: 1.09,
+      steer: 1.04,
+      rotation: 1.13,
+      release: 0.86,
+    })
+    setup.power *= 0.973
+    setup.grip *= 0.969
+    setup.damping *= 0.95
+    setup.response *= 1.1
+  }
+  if (car === 'nsx') {
+    Object.assign(setup, {
+      front: 1.39,
+      rear: 1.14,
+      inertia: 1.01,
+      steer: 1.02,
+      rotation: 1.055,
+      release: 1.08,
+      shift: 0.136,
+    })
+    setup.power *= 1.014
+    setup.grip *= 1.035
+    setup.damping *= 1.07
+    setup.response *= 1.14
+  }
+  return setup
 }
 export const baseline = handling()
 export function fresh() {
   return {
     revision: 0,
+    xp: 0,
     credits: 500,
     finishes: 0,
     name: '',
     best: {},
-    cars: Object.fromEntries(cars.map((id) => [id, { levels: [...stock], enabled: true }])),
+    cars: Object.fromEntries(cars.map((id) => [id, makeBuild(id)])),
   }
 }
 export function fitted(profile, car) {
@@ -58,8 +105,11 @@ export function change(profile, op) {
   if (op.revision !== profile.revision)
     throw Error('Your garage changed. Check the refreshed balance and try again.')
   if (!cars.includes(op.car)) throw Error('Unknown car.')
+  if (!owned(profile, op.car)) throw Error('Level up to unlock this car.')
   const car = profile.cars[op.car]
-  if (op.action === 'equip' && typeof op.enabled === 'boolean') {
+  if (op.action === 'paint' && Number.isInteger(op.paint) && op.paint >= 0 && op.paint < paints.length) {
+    car.paint = op.paint
+  } else if (op.action === 'equip' && typeof op.enabled === 'boolean') {
     car.enabled = op.enabled
   } else if (op.action === 'buy' && Number.isInteger(op.part) && op.part >= 0 && op.part < parts.length) {
     const price = prices[car.levels[op.part]]
@@ -76,12 +126,13 @@ export function bestKey(course, levels) {
 export function payout(score) {
   return 300 + Math.min(700, Math.floor(score / 100))
 }
-export function reward(profile, course, levels, { score, ms }) {
+export function reward(profile, course, levels, { score, ms }, stats = { score }, day = dayAt()) {
   const key = bestKey(course, levels),
     prev = profile.best[key]
   profile.best[key] = { score: Math.max(prev?.score || 0, score), ms: Math.min(prev?.ms || Infinity, ms) }
   profile.finishes++
-  const cr = payout(score)
-  profile.credits += cr
-  return cr
+  const career = advance(profile, course, stats, day)
+  const earned = payout(score) + career.bonus
+  profile.credits += earned
+  return { earned, career }
 }

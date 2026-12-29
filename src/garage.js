@@ -2,7 +2,8 @@ import { $, points, time } from './hud.js'
 import { activeTrack } from './drive.js'
 import { validName, version } from './replay.js'
 import { parts, prices, fitted, division, fresh, reward, bestKey, change } from './progression.js'
-import { garage as models } from './car.js'
+import { cars, fleet as models, paints, owned, metrics, migrate } from './career.js'
+import { careerView } from './career-view.js'
 
 const offline = location.protocol === 'file:'
 const pages = location.hostname === 'abhimanyuthakur98.github.io'
@@ -41,7 +42,7 @@ async function send(path, body) {
   return json
 }
 
-export async function openGarage(current, swap) {
+export async function openGarage(current, swap, repaint, restore) {
   const dialog = $('tuning'),
     profile = $('profile'),
     nickname = $('nickname')
@@ -54,6 +55,24 @@ export async function openGarage(current, swap) {
     methods = {},
     busy = false,
     online = false
+  const available = () => cars.filter((id) => owned(data, id))
+  let preview = null,
+    pendingPaint = null
+  const view = careerView({
+    choose,
+    restore() {
+      preview = null
+      restore()
+      repaint(data.cars[current()].paint)
+    },
+    async paint(index) {
+      if (busy || data.cars[current()].paint === index) return
+      pendingPaint = index
+      await mutate('paint', { car: current(), paint: index }, paints[index][0] + ' applied')
+      pendingPaint = null
+      draw()
+    },
+  })
   const levels = () => fitted(data, current())
   const group = () => division(levels())
   const identity = () => ({ token: provider ? undefined : token, account: tag })
@@ -64,7 +83,8 @@ export async function openGarage(current, swap) {
     tag = response.tag
     provider = response.provider
     methods = response.providers || methods
-    data = response.profile
+    data = migrate(response.profile)
+    view.serverTime(response.serverTime)
     if (!provider && token === local && !data.revision && validName(read('autoName')))
       data.name = read('autoName')
     online = true
@@ -106,8 +126,9 @@ export async function openGarage(current, swap) {
     $('wallet').textContent = $('balance').textContent = points(data.credits) + ' CR'
     $('buildTag').textContent = group()
     $('garageModel').textContent = spec.name + ' ' + spec.badge
-    $('traits').textContent =
-      id === 'fd' ? 'Light chassis · Quick to rotate' : 'Strong acceleration · Stable at speed'
+    $('traits').textContent = spec.trait
+    view.draw(data, id, busy, offline || online)
+    if (!preview) repaint(pendingPaint ?? car.paint)
     $('garageMeta').textContent =
       data.finishes +
       ' finishes · ' +
@@ -198,7 +219,7 @@ export async function openGarage(current, swap) {
       if (offline) {
         const next = structuredClone(data)
         if (editing) next.name = fields.name
-        else change(next, { action, ...fields })
+        else change(next, { action, revision: data.revision, ...fields })
         next.revision++
         if (!store('offline', JSON.stringify(next))) throw Error('Allow browser storage to save changes.')
         data = next
@@ -222,7 +243,10 @@ export async function openGarage(current, swap) {
       { car: current(), enabled: !data.cars[current()].enabled, revision: data.revision },
       group() === 'stock' ? 'Upgrades fitted' : 'Stock setup restored. Your parts are saved.',
     )
-  $('garageButton').onclick = () => {
+  $('garageButton').onclick = () => openPage('tune')
+  $('dailyButton').onclick = () => openPage('daily')
+  function openPage(page) {
+    view.switchTo(page)
     $('garageNotice').textContent = ''
     dialog.showModal()
     dialog.scrollTop = 0
@@ -230,17 +254,24 @@ export async function openGarage(current, swap) {
     if (!offline) refresh()
   }
   $('closeGarage').onclick = () => dialog.close()
-  $('garageNext').onclick = async () => {
+  $('garageNext').onclick = () => choose()
+  async function choose(id) {
+    if (busy) return
+    const locked = id && !owned(data, id)
     busy = true
     draw()
     $('garageNotice').textContent = 'Loading car…'
-    const before = current()
     try {
-      await swap()
+      if (!(await swap(id, locked))) {
+        $('garageNotice').textContent = 'Could not load car. Try again.'
+        return
+      }
+      preview = locked && dialog.open ? id : null
+      view.preview(preview)
+      $('garageNotice').textContent = preview ? 'Preview only · Unlocks at level ' + models[id].level : ''
     } finally {
       busy = false
       draw()
-      $('garageNotice').textContent = current() === before ? 'Could not load car. Try again.' : ''
     }
   }
   const userMessage = (msg) => ($('profileStatus').textContent = msg)
@@ -331,7 +362,7 @@ export async function openGarage(current, swap) {
     }
   if (offline) {
     try {
-      data = JSON.parse(read('offline')) || fresh()
+      data = migrate(JSON.parse(read('offline')) || fresh())
     } catch {}
     $('profileInfo').textContent =
       'This offline edition saves progress in your browser. Open the online game to sync across devices.'
@@ -347,6 +378,7 @@ export async function openGarage(current, swap) {
   draw()
   return {
     draw,
+    available,
     best,
     identity,
     group,
@@ -373,18 +405,24 @@ export async function openGarage(current, swap) {
       if (!body) return
       if (offline) {
         const next = structuredClone(data)
-        const earned = reward(next, body.course, body.levels, {
-          score: p.points,
-          ms: Math.floor(p.elapsed * 1000),
-        })
+        const receipt = reward(
+          next,
+          body.course,
+          body.levels,
+          {
+            score: p.points,
+            ms: Math.floor(p.elapsed * 1000),
+          },
+          metrics(p),
+        )
         if (!store('offline', JSON.stringify(next))) throw Error('Storage unavailable')
         data = next
         draw()
-        return earned
+        return receipt
       }
       const result = await profileCall('run', body)
       applyResult(result)
-      return result.earned
+      return result
     },
     applyResult,
   }

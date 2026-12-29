@@ -30,11 +30,13 @@ import { handling } from './progression.js'
 const rewindLimit = 3
 
 async function boot() {
-  let selected = 'r34'
+  let selected = 'r34',
+    preferred
   try {
     const choice = localStorage.getItem('hakone.course')
     if (trackFor(choice)) selectTrack(choice)
-    if (localStorage.getItem('hakone.car') === 'fd') selected = 'fd'
+    preferred = localStorage.getItem('hakone.car')
+    if (preferred === 'fd') selected = preferred
   } catch {}
   const loader = new T.TextureLoader()
   const [sky, leafMap, roadMap, stoneMap, cedarMap, panels] = await Promise.all([
@@ -75,7 +77,12 @@ async function boot() {
   scene.add(car.root, car.lamps, particles)
   attach(car.root)
   let ranks, setup, build
-  const driver = await openGarage(() => selected, swapCar)
+  const driver = await openGarage(
+    () => selected,
+    swapCar,
+    (index) => car.repaint(index),
+    restoreCar,
+  )
   ranks = leaderboard(driver)
   let commands = []
   const keys = new Set(),
@@ -368,32 +375,46 @@ async function boot() {
   }
   carLabel()
   let swapping = false
-  $('changeCar').onclick = swapCar
-  async function swapCar() {
-    if (swapping || mode !== 'home') return
-    const next = selected === 'fd' ? 'r34' : 'fd'
+  $('changeCar').onclick = () => swapCar()
+  function mount(next) {
+    if (car === cars.get(next)) return
+    scene.remove(car.root, car.lamps)
+    car = cars.get(next)
+    scene.add(car.root, car.lamps)
+    attach(car.root)
+    atmosphere(skyMode, true)
+  }
+  function restoreCar() {
+    mount(selected)
+  }
+  async function swapCar(requested, preview = false) {
+    if (swapping || mode !== 'home') return false
+    const list = driver.available()
+    const next = requested || list[(list.indexOf(selected) + 1) % list.length]
+    if (!preview && !list.includes(next)) return false
     swapping = $('changeCar').disabled = $('startRun').disabled = true
     $('model').textContent = 'Loading…'
     try {
       if (!cars.has(next)) cars.set(next, makeCar(local, next, await loadPanels(next)))
-      scene.remove(car.root, car.lamps)
+      if (preview && (!$('tuning').open || $('carsPage').hidden)) return false
+      mount(next)
+      if (preview) return true
       selected = next
-      car = cars.get(next)
-      scene.add(car.root, car.lamps)
-      attach(car.root)
-      atmosphere(skyMode, true)
-      carLabel()
       driver.draw()
       ranks.reset()
       try {
         localStorage.setItem('hakone.car', selected)
       } catch {}
+      return true
     } catch {
-      $('model').textContent = 'Load failed · Retry'
+      return false
     } finally {
+      carLabel()
       swapping = $('changeCar').disabled = $('startRun').disabled = false
     }
   }
+  if (preferred && preferred !== selected && driver.available().includes(preferred))
+    await swapCar(preferred)
   function routeLabel() {
     for (const el of document.querySelectorAll('[data-course]')) el.textContent = activeTrack.name
     for (const el of document.querySelectorAll('[data-jp]')) el.textContent = activeTrack.jp
@@ -444,6 +465,7 @@ async function boot() {
     lastHit = 0
     fx.clear()
     hideMenu()
+    if (camera.view?.enabled) camera.clearViewOffset()
     stage(parked)
     if (parked) {
       mode = 'home'

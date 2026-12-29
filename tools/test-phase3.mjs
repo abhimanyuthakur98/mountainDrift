@@ -2,6 +2,17 @@ import assert from 'node:assert/strict'
 import { generateKeyPair, SignJWT, exportPKCS8 } from 'jose'
 import { spawn, step, settle, tracks } from '../src/drive.js'
 import { record, quantize } from '../src/replay.js'
+import {
+  advance,
+  owned,
+  challenges,
+  dayAt,
+  dayLength,
+  dailyProgress,
+  migrate,
+  paints,
+  levelOf,
+} from '../src/career.js'
 import { handling, stock, fitted, division, change, fresh } from '../src/progression.js'
 import { verify, InvalidRun } from '../server/rankings.js'
 import { apply, driver } from '../server/profile.js'
@@ -87,7 +98,7 @@ function drive(track, car, levels) {
   return body
 }
 for (const track of Object.values(tracks))
-  for (const car of ['r34', 'fd']) {
+  for (const car of ['r34', 'fd', 'ae86', 's13', 'nsx']) {
     drive(track, car, stock)
     drive(track, car, [3, 3, 3, 3, 3])
   }
@@ -115,6 +126,10 @@ const store = {
 }
 const save = (body) => apply(store, guest, body)
 const buy = { action: 'buy', car: 'fd', part: 0, revision: 0 }
+const lockedReplay = drive(tracks['fuji-1'], 'nsx', stock)
+await assert.rejects(() => save({ ...lockedReplay, xp: 99999, level: 500 }), InvalidRun)
+await assert.rejects(() => save({ ...buy, car: 'nsx' }), InvalidRun)
+await assert.rejects(() => save({ action: 'paint', car: 'ae86', revision: 0, paint: 1 }), InvalidRun)
 const purchase = await Promise.allSettled([save(buy), save(buy)])
 assert.equal(purchase.filter((r) => r.status === 'fulfilled').length, 1)
 assert.equal(value.credits, 100)
@@ -127,6 +142,8 @@ await assert.rejects(() => save({ ...replay, levels: [3.1, 0, 0, 0, 0] }), Inval
 await assert.rejects(() => save({ ...replay, car: 'missing' }), InvalidRun)
 const results = await Promise.all([save(replay), save(replay)])
 assert.equal(value.finishes, 1)
+assert.equal(results.filter((r) => r.career).length, 1)
+assert.equal(value.xp, results.find((r) => r.career).career.xp)
 assert.equal(value.credits, 100 + results[0].earned + results[1].earned)
 assert(value.best['fuji-1.tuned'] && !value.best['fuji-1.stock'])
 assert(!('recent' in results[0].profile))
@@ -139,4 +156,67 @@ for (let i = 0; i < 3; i++) change(full, buy)
 assert.throws(() => change(full, buy))
 console.log(
   'Garage passed. Verified payouts, class separation, ownership, stale purchases, duplicate submissions and upgrade caps.',
+)
+const old = {
+  revision: 4,
+  finishes: 8,
+  best: { 'hakone-1.stock': { score: 21234, ms: 94300 } },
+  credits: 1740,
+  name: 'Old Driver',
+  cars: {
+    fd: { levels: [2, 1, 0, 0, 0], enabled: false },
+    r34: { levels: [0, 0, 1, 0, 0], enabled: true },
+  },
+}
+const upgraded = migrate(structuredClone(old))
+assert.equal(migrate(upgraded).xp, 800)
+assert.equal(levelOf(upgraded.xp), 4)
+assert.deepEqual(upgraded.best, old.best)
+assert.deepEqual(upgraded.cars.fd.levels, old.cars.fd.levels)
+assert(!upgraded.cars.fd.enabled)
+assert(owned(upgraded, 's13') && !owned(upgraded, 'nsx'))
+upgraded.xp = 1499
+assert(!owned(upgraded, 'nsx'))
+upgraded.xp++
+assert(owned(upgraded, 'nsx'))
+for (const paint of [-1, paints.length, '1', 1.3]) {
+  assert.throws(() => change(upgraded, { action: 'paint', car: 'fd', revision: 4, paint }))
+}
+change(upgraded, { action: 'paint', car: 'fd', revision: 4, paint: 8 })
+assert.equal(upgraded.cars.fd.paint, 8)
+assert.equal(upgraded.cars.r34.paint, 0)
+assert.equal(upgraded.credits, old.credits)
+const progress = fresh()
+const day = 21000
+assert.equal(dayAt(day * dayLength - 1), day - 1)
+assert.equal(dayAt(day * dayLength), day)
+assert.notDeepEqual(challenges(day), challenges(day + 1))
+const [timeGoal, scoreGoal, tech] = challenges(day)
+const partial = { drift: timeGoal.target / 2, score: scoreGoal.target, streak: tech.target - 1 }
+assert.equal(advance(progress, 'fuji-1', partial, day).bonus, 0)
+assert.equal(dailyProgress(progress, day)[1], 0)
+const receipt = advance(progress, 'hakone-1', partial, day)
+assert.equal(receipt.bonus, timeGoal.credits + scoreGoal.credits)
+assert.deepEqual(receipt.unlocks, ['ae86'])
+assert.equal(receipt.completed.length, 2)
+const cleared = { ...partial, streak: tech.target }
+assert.equal(advance(progress, 'hakone-1', cleared, day).bonus, tech.credits)
+assert.equal(advance(progress, 'hakone-1', cleared, day).bonus, 0)
+assert.deepEqual(dailyProgress(progress, day + 1), [0, 0, 0])
+for (let i = 0; i < 30; i++) {
+  const d = day + i,
+    goals = challenges(d),
+    full = { score: 60000, streak: 20, drift: 60, perfect: 8, combo: 5 }
+  const profile = fresh()
+  const first = advance(profile, goals[1].course, full, d)
+  assert.equal(first.bonus, 700)
+  assert.equal(first.xp, 425)
+  assert.equal(advance(profile, goals[1].course, full, d).bonus, 0)
+  assert.deepEqual(
+    dailyProgress(profile, d),
+    goals.map((g) => g.target),
+  )
+}
+console.log(
+  'Career passed. Previous garages, paint, XP, car locks, 30 daily rotations, reset and single payment.',
 )

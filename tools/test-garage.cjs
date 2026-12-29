@@ -104,6 +104,12 @@ async function test() {
       polling: 50,
     })
     assert.equal(await read('classLabel'), 'tuned')
+    await page.locator('[data-tab="paint"]').evaluate((b) => b.click())
+    await page.locator('[data-paint="9"]').evaluate((b) => b.click())
+    await page.waitForFunction(() => document.getElementById('paintName').textContent === 'Lagoon', null, {
+      polling: 50,
+    })
+    assert.equal(await read('balance'), '100 CR')
     await click('closeGarage')
     await click('profileButton')
     await click('deviceLink')
@@ -126,6 +132,8 @@ async function test() {
     assert.equal(await other.locator('#classLabel').textContent(), 'stock')
     await other.click('#garageNext')
     await other.waitForFunction(() => document.getElementById('classLabel').textContent === 'tuned')
+    await other.click('[data-tab="paint"]')
+    assert.equal(await other.locator('#paintName').textContent(), 'Lagoon')
     await other.close()
     await page.bringToFront()
     await click('homeSettings')

@@ -1,3 +1,4 @@
+import { migrate, owned, dayAt } from '../src/career.js'
 import { InvalidRun, verify } from './rankings.js'
 import { fresh, change, reward, stock, validBuild } from '../src/progression.js'
 import { validName } from '../src/replay.js'
@@ -15,7 +16,7 @@ export async function driver(req, payload) {
 
 export function snapshot(profile, owner) {
   const { recent, ...publicData } = profile
-  return { profile: publicData, tag: owner.tag, provider: owner.provider }
+  return { serverTime: Date.now(), profile: publicData, tag: owner.tag, provider: owner.provider }
 }
 
 // All numeric progress is server-owned. Only recorded inputs, the requested
@@ -23,22 +24,28 @@ export function snapshot(profile, owner) {
 export async function apply(store, owner, body) {
   const { action, course, car = 'r34', levels = stock } = body
   let receipt, entry
+  const stats = {}
   if (action === 'run') {
-    entry = verify({ ...body, name: body.name ?? 'Guest' }, owner.id)
+    entry = verify({ ...body, name: body.name ?? 'Guest' }, owner.id, stats)
     receipt = hash(JSON.stringify([course, car, levels, body.commands]))
   }
   for (let i = 0; i < 5; i++) {
     const { value, etag } = await store.read()
     if (action === 'restore' && !value) throw new InvalidRun('No save found. Check the code and try again.')
-    const profile = structuredClone(value || fresh())
-    let earned = 0
+    const profile = migrate(structuredClone(value || fresh()))
+    let earned = 0,
+      career
     if (action === 'load' || action === 'restore') return snapshot(profile, owner)
     if (action === 'run') {
-      if (!validBuild(car, levels) || levels.some((v, j) => v > profile.cars[car].levels[j]))
+      if (
+        !owned(profile, car) ||
+        !validBuild(car, levels) ||
+        levels.some((v, j) => v > profile.cars[car].levels[j])
+      )
         throw new InvalidRun('That build is not unlocked. Refresh your garage.')
       const recent = profile.recent ?? []
       if (recent.includes(receipt)) return { ...snapshot(profile, owner), earned, entry }
-      earned = reward(profile, course, levels, entry)
+      ;({ earned, career } = reward(profile, course, levels, entry, stats, dayAt()))
       profile.recent = [receipt, ...recent.slice(0, 127)]
     } else if (action === 'name') {
       if (body.revision !== profile.revision)
@@ -56,7 +63,7 @@ export async function apply(store, owner, body) {
       }
     }
     profile.revision++
-    if (await store.write(profile, etag)) return { ...snapshot(profile, owner), earned, entry }
+    if (await store.write(profile, etag)) return { ...snapshot(profile, owner), earned, career, entry }
   }
   throw Error('Concurrent profile writes')
 }
