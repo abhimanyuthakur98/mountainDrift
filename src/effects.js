@@ -346,10 +346,10 @@ export function sound() {
     reset(recovered) {
       radio?.reset(recovered)
     },
-    finish() {
+    finish(p) {
       if (ctx) {
         smooth(master.gain, 0, 0.02)
-        radio.finish()
+        radio.finish(p)
       }
     },
     hit(power) {

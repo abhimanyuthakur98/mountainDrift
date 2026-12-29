@@ -1,5 +1,5 @@
-import { samples } from './audio-bank.js'
-import { length } from './drive.js'
+import { samples, voices } from './audio-bank.js'
+import { commentary } from './commentary.js'
 
 // The source runs at 120 bpm. Use a 24-bar (48 s) loop inside the recording,
 // mixing the next downbeat into its tail over two beats. The next sample
@@ -29,7 +29,14 @@ export function mixControls() {
   // The game AudioContext is suspended in the drawer. Preview the voice
   // separately so auditioning a call never restarts the engine or clock.
   const preview = document.getElementById('preview')
-  const calls = ['legend3', 'wild1', 'switch1', 'legend1']
+  const calls = [
+    voices.legend[1],
+    voices.rail[2],
+    voices.switch[0],
+    voices.near[0],
+    voices.again[1],
+    voices.miss[2],
+  ]
   let radio,
     clip,
     muted = false,
@@ -52,7 +59,7 @@ export function mixControls() {
   }
   preview.onclick = () => {
     if (clip) return stopPreview()
-    const take = new Audio(samples[calls[cursor++ % calls.length]])
+    const take = new Audio(calls[cursor++ % calls.length])
     clip = take
     syncPreview()
     preview.setAttribute('aria-pressed', 'true')
@@ -131,7 +138,7 @@ function makeRadio(ctx, dest, levels) {
     if (!decoded.has(key))
       decoded.set(
         key,
-        fetch(samples[key])
+        fetch(key)
           .then((r) => {
             if (!r.ok) throw new Error('Missing sample')
             return r.arrayBuffer()
@@ -156,29 +163,33 @@ function makeRadio(ctx, dest, levels) {
   function choose(group) {
     const choices = (bags[group] ??= [])
     if (!choices.length) {
-      const n = group === 'lost' ? 2 : 3
+      const n = voices[group].length
       let last
       try {
         last = localStorage.getItem('hakone.last.' + group)
       } catch {}
-      choices.push(...Array.from({ length: n }, (_, i) => group + (i + 1)))
+      choices.push(...voices[group].keys())
       for (let i = n - 1; i > 0; i--) {
         const other = Math.floor(Math.random() * (i + 1))
         ;[choices[other], choices[i]] = [choices[i], choices[other]]
       }
-      if (choices[n - 1] === last) choices.unshift(choices.pop())
+      if (String(choices[n - 1]) === last) choices.unshift(choices.pop())
     }
     const key = choices.pop()
     try {
       localStorage.setItem('hakone.last.' + group, key)
     } catch {}
-    return key
+    return voices[group][key]
   }
   function silence() {
     revision++
     if (playing) {
-      playing.onended = null
-      playing.stop()
+      // Fade the old call under an impact. A rail hit can reverse the story mid-sentence.
+      playing.source.onended = null
+      const stop = ctx.currentTime + 0.055
+      playing.fader.gain.setValueAtTime(1, ctx.currentTime)
+      playing.fader.gain.linearRampToValueAtTime(0, stop)
+      playing.source.stop(stop)
       playing = null
     }
     busy = false
@@ -189,16 +200,19 @@ function makeRadio(ctx, dest, levels) {
     silence()
     const current = revision
     busy = true
+    const requested = ctx.currentTime
     const buffer = await load(choose(group))
     if (current !== revision) return
-    if (!buffer) {
+    if (!buffer || (!ending && ctx.currentTime - requested > (priority ? 1.5 : 0.85))) {
       busy = false
       apply()
       return
     }
     apply()
-    playing = play(buffer, voice)
-    playing.onended = () => {
+    const fader = gain(voice, 1)
+    const source = play(buffer, fader)
+    playing = { source, fader }
+    source.onended = () => {
       busy = false
       playing = null
       apply()
@@ -206,47 +220,42 @@ function makeRadio(ctx, dest, levels) {
   }
   async function effect(key, power) {
     const state = run
-    const buffer = await load(key)
+    const buffer = await load(samples[key])
     if (!buffer || state !== run || !active || muted) return
     const volume = gain(game, power)
     const source = play(buffer, volume)
     source.playbackRate.value = 0.94 + Math.random() * 0.12
     source.onended = () => volume.disconnect()
   }
+  const booth = commentary()
   let run = 0,
-    half = false,
-    previous = 0,
-    streak = 0,
-    tier = 0,
-    nextCue = 0,
-    nextHold = 0,
     contacts = 0,
-    side = 0,
-    song
+    song,
+    rushPlayed = false
   function begin(p) {
     active = true
     ending = false
-    previous = p.driftTime
     contacts = p.contacts
     apply()
-    if (p.s < 15) say('start', true)
     if (!song) {
-      song = load('music').then((buffer) => {
+      song = load(samples.music).then((buffer) => {
         if (buffer) return play(musicLoop(ctx, buffer), deck, true)
         song = null
       })
-      load('impact')
-      load('rush')
+      load(samples.impact)
+      load(samples.rush)
     }
-    nextHold = 0
-    nextCue = p.elapsed + (p.s < 15 ? 5 : 0)
   }
   return {
     game,
     apply,
     mute(value) {
       muted = value
-      if (value) silence()
+      if (value) {
+        silence()
+        contacts = null
+        booth.reset(true)
+      }
       apply()
     },
     reset(recovered) {
@@ -255,66 +264,33 @@ function makeRadio(ctx, dest, levels) {
       if (!recovered) {
         active = false
         ending = false
-        half = false
       }
-      side = streak = tier = 0
+      booth.reset(recovered)
+      rushPlayed = false
       apply()
     },
-    finish() {
+    finish(p) {
       active = false
       ending = true
       apply()
-      say('finish', true)
+      say(booth.finish(p), true)
     },
     update(p, on) {
       if (!on || ending) return
       if (!active) begin(p)
-      if (p.s >= length * 0.5 && !half) {
-        half = true
-        say('half', true)
-        nextCue = p.elapsed + 6
-      }
-      const increment = Math.max(0, p.driftTime - previous)
-      previous = p.driftTime
+      if (contacts === null) contacts = p.contacts
       if (p.contacts > contacts) {
         effect('impact', Math.max(0.3, p.hit * 0.85))
-        if (streak > 2.2 && !busy && p.elapsed >= nextCue) {
-          say('lost')
-          nextCue = p.elapsed + 4.5
-        }
         contacts = p.contacts
       }
-      if (p.bank <= 0) {
-        side = streak = tier = 0
-        return
+      if (p.bank <= 0) rushPlayed = false
+      const call = booth.update(p, busy)
+      if (!call) return
+      if (!rushPlayed && (call === 'wild' || call === 'legend')) {
+        effect('rush', 0.22)
+        rushPlayed = true
       }
-      // The physics keeps the last scoring side through the grace period.
-      const switched = p.link > 0 && side && p.side !== side
-      side = p.side
-      streak += increment
-      if (increment <= 0 || busy || p.elapsed < nextCue) return
-      // A full string of linked corners deserves the same call as a long slide.
-      const level =
-        streak >= 5.5 || p.combo >= 5
-          ? 4
-          : streak >= 3.2 || p.combo >= 4
-            ? 3
-            : streak >= 1.8
-              ? 2
-              : streak >= 0.85
-                ? 1
-                : 0
-      if (switched && level < 3) {
-        say('switch')
-      } else if (level > tier) {
-        // Leave space for a bigger call instead of repeating 'hold' at every bend.
-        if (level === 1 && p.elapsed < nextHold) return
-        if (level === 1) nextHold = p.elapsed + 14
-        if (level >= 3 && tier < 3) effect('rush', 0.22)
-        say(['', 'hold', 'link', 'wild', 'legend'][level])
-      } else return
-      tier = level
-      nextCue = p.elapsed + (level >= 3 ? 3.8 : 3)
+      say(call, call === 'start' || call === 'rail' || call === 'again' || call === 'lost')
     },
   }
 }

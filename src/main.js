@@ -109,7 +109,7 @@ async function boot() {
     settle(p)
     mode = 'finish'
     clear()
-    audio.finish()
+    audio.finish(p)
     document.querySelector('.preferences').classList.add('done')
     ranks.finish(p.elapsed <= 600 ? commands : null)
     let best = 0

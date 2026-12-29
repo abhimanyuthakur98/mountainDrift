@@ -26,6 +26,13 @@ async function test() {
         cb = f
         return 1
       }
+      // An opening call should reach Web Audio, independently of the looping engine and music.
+      window.spoken = 0
+      const start = AudioBufferSourceNode.prototype.start
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        if (!this.loop && this.buffer?.duration > 3) window.spoken++
+        return start.apply(this, args)
+      }
       // Observe the actual preview media independently of the suspended engine.
       const play = HTMLMediaElement.prototype.play
       HTMLMediaElement.prototype.play = function () {
@@ -69,6 +76,7 @@ async function test() {
     await tick(4)
     console.log(await read('combo'))
     await page.waitForTimeout(300)
+    await page.waitForFunction(() => window.spoken > 0, null, { polling: 30, timeout: 6500 })
     await shot('drift')
     await k.up('Space')
     await k.up('d')
@@ -98,6 +106,11 @@ async function test() {
     await shot('settings')
     await click('preview')
     await page.waitForFunction(() => window.lastPreview?.currentTime > 0, null, { polling: 30 })
+    const lead = await page.evaluate(() => window.lastPreview.src)
+    await click('preview')
+    await click('preview')
+    await page.waitForFunction(() => window.lastPreview?.currentTime > 0, null, { polling: 30 })
+    assert.notEqual(await page.evaluate(() => window.lastPreview.src), lead)
     await tick(2)
     assert.equal(await read('time'), paused)
     await click('keysPage')

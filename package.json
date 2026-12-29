@@ -7,7 +7,7 @@
     "build": "node build.mjs",
     "build:web": "node build.mjs --web",
     "study": "node tools/build-study.mjs",
-    "test": "node tools/test-drive.mjs && node tools/test-rankings.mjs",
+    "test": "node tools/test-drive.mjs && node tools/test-rankings.mjs && node tools/test-commentary.mjs",
     "test:browser": "node tools/test-browser.cjs"
   },
   "devDependencies": {
