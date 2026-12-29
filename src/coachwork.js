@@ -1,4 +1,5 @@
 import { T, mesh, paint, basic, texture, beam, glow, surface } from './mesh.js'
+import { weather } from './weather.js'
 import { clamp, mix } from './drive.js'
 
 // Standard image-based lighting describes the broad base coat. Sample a
@@ -9,13 +10,14 @@ export function lacquer(probe, glass = false) {
     side: T.DoubleSide,
   })
   mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, weather)
     shader.uniforms.probeMap = probe.map
     shader.uniforms.hasProbe = probe.enabled
     shader.vertexShader =
       'varying vec3 panelPos;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\npanelPos=position;')
     shader.fragmentShader =
-      'uniform samplerCube probeMap;uniform float hasProbe;varying vec3 panelPos;\n' +
+      'uniform float rain,night;uniform samplerCube probeMap;uniform float hasProbe;varying vec3 panelPos;\n' +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
@@ -24,6 +26,12 @@ export function lacquer(probe, glass = false) {
       float fres=pow(1.-NdotV,3.8);
       vec3 R=inverseTransformDirection(reflect(-V,normal),viewMatrix);
       vec3 clear=textureCube(probeMap,R).rgb*hasProbe;
+      if(rain>.5){
+        vec2 uv=(panelPos.xy+panelPos.zy*vec2(.72,.19))*135.;
+        float seed=fract(sin(dot(floor(uv),vec2(72.12,8.8)))*224.7);
+        float bead=length(fract(uv)-.5);
+        outgoingLight+=vec3(.16,.21,.28)*step(.88,seed)*(1.-smoothstep(.03,.27,bead))*(1.-smoothstep(.5,1.5,fwidth(uv.x)));
+      }
       ${
         glass
           ? `
@@ -46,7 +54,7 @@ export function lacquer(probe, glass = false) {
         outgoingLight+=clear*(.214+.66*fres);
         float rim=pow(1.-NdotV,5.);
         outgoingLight+=vec3(1.,.72,.48)*rim*.145;
-        outgoingLight+=vec3(1.,.74,.48)*pow(max(0.,dot(R,normalize(vec3(-.398,.085,-.91)))),390.)*1.3;
+        outgoingLight+=(1.-night-rain)*vec3(1.,.74,.48)*pow(max(0.,dot(R,normalize(vec3(-.398,.085,-.91)))),390.)*1.3;
       `
       }
       #include <opaque_fragment>`,

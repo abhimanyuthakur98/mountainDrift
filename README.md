@@ -6,16 +6,22 @@ Both links use the same Hakone Pass leaderboard. Open the trophy button or press
 
 Open [index.html](index.html) in Chrome or Edge with WebGL 2 enabled. The file includes the car, course, textures, fonts, shaders and sound synthesis. You can copy this one file to play offline. No server, login or package installation is needed.
 
-![Drifting through the first right-hand bend](assets/preview.jpg)
+![The parking overlook at Hakone Pass](assets/preview.jpg)
 
 The course is an original interpretation of an autumn descent near Hakone, Japan. It drops 276 metres over 3.55 km with 22 bends. The pearl white coupe is a custom 3D model inspired by a Nissan Skyline GT-R R34. The route and handling are fictional.
 
 ## First run
 
+Pick **Golden hour**, **Night** or **Rain** at the mountain parking area, then choose **Start run**. The camera sweeps from the front wheel into your driving view. Skip the intro at any time, or use the system reduced-motion setting to bypass it automatically. The timer waits for throttle input. Your weather choice stays on this device. All three conditions share the same grip, scoring and leaderboard.
+
 Hold **W**. At roughly 65 km/h, press **D** and **Space** together for about 0.4 seconds as the road bends right. Release both while keeping the throttle down. The rear will continue to swing out briefly. To catch it sooner, ease off the gas or tap **A**. Brake before the tight switchbacks. Try to switch sides before the link bar runs out.
 
 | Action | Keyboard | Other inputs |
 | --- | --- | --- |
+| Change weather at the main menu | ← / → | Select the weather icon |
+| Start run | Enter | Start run or gamepad Start |
+| Skip intro | Enter, Space or W | Skip intro or right trigger |
+| Toggle headlights | H | Headlights in Settings |
 | Accelerate | W or ↑ | Gas button or right trigger |
 | Brake | S or ↓ | Brake button or left trigger |
 | Steer | A / D or ← / → | Touch arrows or left stick |
@@ -26,7 +32,8 @@ Hold **W**. At roughly 65 km/h, press **D** and **Space** together for about 0.4
 | Pause or resume | Esc or P | Pause button |
 | Mute or unmute | M | Speaker button |
 | Global leaderboard | L | Trophy button |
-| Mix sound | Esc | Pause button, then Sound |
+| Mix sound | Esc | Pause button, then Audio |
+| Return to the main menu | Esc, then select the house | House button in Settings or at the finish |
 
 The timer starts with the throttle. Drifts above 9° and 8 m/s score according to speed, angle and multiplier. Each direction change during a chain brings you closer to the next multiplier, capped at ×5. Stay straight for 1.7 seconds to bank the chain. A rail impact clears the unbanked score. Finishing banks any remaining points. The browser remembers the best score when local storage is available.
 
@@ -52,10 +59,11 @@ The overhead sequence near **5:20** informed the quick initial rotation, the sha
 
 ## Graphics and sound
 
-- The [bodywork](src/coachwork.js) has a shaped rear fascia, wing and prismatic lamp lenses. The [wheels](src/wheels.js) have tread, brake discs and fixed calipers. The front follows the steering rack and the rear speeds up or locks with tire slip. On High, the glass and clear coat sample a local reflection cube that refreshes one face per moving frame.
-- Asphalt uses aggregate, procedural noise, painted lane wear, normal and roughness maps, ambient occlusion and rubber traces. High mode projects a low-resolution mirrored camera view onto the local road plane, refreshed every other frame. Reflections fade with distance as the grade changes.
+- The [parking area and roadside](src/overlook.js) use locally generated models of tiled tea houses, lanterns, bus stops, vending machines, lamp posts and silver grass. The [opening camera](src/camera.js) and menu render the same car as the timed run.
+- The [front end](src/front.js) includes a grille, intercooler, projector lenses and two spotlights attached to the car. The tinted cabin has seats, harnesses and right-hand steering. The [bodywork](src/coachwork.js) has a shaped rear fascia, wing and prismatic lamp lenses. The [wheels](src/wheels.js) have tread, brake discs and fixed calipers. The front follows the steering rack and the rear speeds up or locks with tire slip. On High, the glass and clear coat sample a local reflection cube that refreshes one face per moving frame.
+- Asphalt uses aggregate, procedural noise, painted lane wear, normal and roughness maps, ambient occlusion and rubber traces. High mode projects a low-resolution mirrored camera view onto the local road plane, refreshed every other frame while driving. Lite mode omits this extra pass. Rain adds moving drops, puddle ripples and spray at the rear wheels. Night replaces the warm sunlight with cool moonlight and amber pools under lamps. Reflections fade with distance as the grade changes.
 - A generated mountain panorama supplies the visible sky and the basis for a synthetic half-float HDR lighting map. Sun radiance is added in code. Directional shadows use soft filtering. Foliage uses crossed textured planes with a backlighting approximation for thin-leaf subsurface scattering.
-- High mode approximates volumetric shafts by sampling occlusion toward the sun in screen space. The final pass adds contact shading, highlight bloom, speed-dependent peripheral motion blur and a color grade. The rear tires leave independent smoke trails that thicken with sustained slip under power. Airborne leaves, sparks, braking lights and camera shake respond during the run.
+- High mode approximates volumetric shafts by sampling occlusion toward the sun in screen space. The final pass adds contact shading, highlight bloom, speed-dependent peripheral motion blur and a color grade. The rear tires leave independent smoke trails that thicken with sustained slip under power. Upward shifts under power trigger brief exhaust jets. Sparks scatter and bounce away from the contact rail. The trail, tread marks and impacts follow the rewind clock.
 - Web Audio synthesizes engine, intake, shifting, wind and tire slip. [Hakone Radio](assets/audio/README.md) adds 49 calls by two commentators, crash and high-angle slide cues and an original 48-second loop of **Redline**. The commentators react to switches, near misses, growing streaks and mistakes. The cue sheet documents the ElevenLabs voices, scripts and asset IDs. Press Esc to open the right-hand drawer. Use **Preview voice** to audition drift calls while paused and set Master, In-game, Commentary and Music levels. Short screens have a separate Audio tab. Levels persist on this browser. Commentary temporarily lowers the music.
 - The [artwork notes](assets/ARTWORK.md) include the built-in image generation prompts and saved texture paths. Three.js r180 and Barlow Condensed are bundled under their [MIT](vendor/THREE-LICENSE.txt) and [OFL](vendor/BARLOW-LICENSE.txt) licenses.
 

@@ -59,7 +59,9 @@ const css =
     .replace('FONT_BOLD', font('700-normal'))
     .replace('FONT_ITALIC', font('800-italic')) +
   '\n' +
-  fs.readFileSync('src/panels.css', 'utf8')
+  fs.readFileSync('src/panels.css', 'utf8') +
+  '\n' +
+  fs.readFileSync('src/home.css', 'utf8')
 const html = fs
   .readFileSync('src/index.html', 'utf8')
   .replace('/*STYLE*/', () => css)

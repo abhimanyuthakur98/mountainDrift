@@ -1,5 +1,6 @@
 import { T, mesh, batchGroups, disposeGeometry, box, beam, texture, basic, surface } from './mesh.js'
 import { at, clamp, length, halfWidth as W, random, corners, mix } from './drive.js'
+import { details, houses, roadside, parkingLot } from './overlook.js'
 import { materialSet } from './materials.js'
 import { valleyFog } from './render.js'
 const tau = Math.PI * 2
@@ -301,16 +302,26 @@ function cutHeight(s, side) {
   return t === side ? 3.27 + 1.16 * Math.sin(s * 0.064) : t === 0 ? 1.25 : 0.05
 }
 
+const buildingSide = (s) => groundType(s) || 1
+const frontages = houses.map((s) => ({ s, side: buildingSide(s) }))
+function nearShop(s, side) {
+  return frontages.find((shop) => shop.side === side && Math.abs(shop.s - s) < 17)
+}
+
 function wallHeight(s, side) {
   let h = 0
   for (let j = -8; j <= 8; j += 4) h += cutHeight(s + j, side)
-  return h / 5
+  const shop = nearShop(s, side)
+  return shop ? mix(0.66, h / 5, clamp((Math.abs(s - shop.s) - 8) / 9)) : h / 5
 }
 
 export function buildWorld(scene, leafTex, reflection, sky) {
-  const m = materialSet(leafTex, reflection),
+  const m = { ...materialSet(leafTex, reflection), ...details() },
     b = boards()
   for (const mat of [...Object.values(m), ...Object.values(b)]) if (!mat.transparent) valleyFog(mat, sky)
+  const lot = parkingLot(scene, m, tree, cedar)
+  const course = new T.Group()
+  scene.add(course)
   const tiles = new Map()
   function* build(from) {
     const to = from + 88,
@@ -435,7 +446,7 @@ export function buildWorld(scene, leafTex, reflection, sky) {
       yield
       // Varied heights and density leave long views on the open side.
       for (let s = from; s < to; s += 3 + r() * 4.2) {
-        if (s < 42 || Math.abs(s - length) < 17) continue
+        if (s < 42 || Math.abs(s - length) < 17 || nearShop(s, d)) continue
         const high = wallHeight(s, d)
         const forest = high > 0.4
         if (forest || r() < 0.51)
@@ -466,6 +477,10 @@ export function buildWorld(scene, leafTex, reflection, sky) {
       const ridge = random(902 + from + d)
       for (let s = Math.max(9, from); s < to; s += 2.7 + ridge() * 6.4) {
         const h = wallHeight(s, d)
+        if (nearShop(s, d)) {
+          cedar(g, m.fir, ridge, s, d * (17 + ridge() * 5), -4, 12 + ridge() * 8)
+          continue
+        }
         if (h < 0.4) {
           if (s > 67 && ridge() > 0.57)
             cedar(g, m.fir, ridge, s, d * (11 + ridge() * 7), -12 - ridge() * 4, 11 + ridge() * 7)
@@ -478,6 +493,7 @@ export function buildWorld(scene, leafTex, reflection, sky) {
       const flora = random(236 + from + d)
       for (let s = Math.max(6, from); s < to; s += 1 + flora() * 1.9) {
         const high = wallHeight(s, d)
+        if (nearShop(s, d)) continue
         if (high > 0.5)
           tree(
             g,
@@ -612,7 +628,7 @@ export function buildWorld(scene, leafTex, reflection, sky) {
       tree(g, m.leaves, hillside, 11, -11.76, -6.82, 7.6, true, 0.86)
       tree(g, m.leaves, hillside, 18, -10.12, -5.94, 6.32, false, 0.94)
       tree(g, m.leaves, r, 9, 10, 1.62, 10.2, false, 1.15)
-      tree(g, m.leaves, r, 29, 9.33, 2.6, 10.3, true, 1.12)
+      tree(g, m.leaves, r, 40, 10.33, 1.4, 10.3, true, 1.12)
       pole(g, m.metal, 9, -5.97, 3.52)
       panel(g, b.speed, 8.92, -5.97, 3.22, 1.018, 1.018, 0.15)
       panel(g, b.route, 8.92, -5.97, 2.127, 1.04, 0.999, 0.15)
@@ -629,6 +645,8 @@ export function buildWorld(scene, leafTex, reflection, sky) {
       for (let d of [-1, 1]) pole(g, m.gate, length, 5.78 * d, 6.5, 0.38)
       panel(g, b.finish, length, 0, 5.72, 12.24, 1.53)
     }
+    roadside(g, m, from, wallHeight, buildingSide)
+    yield
     yield* batchGroups(g)
     yield* batchGroups(road)
     for (const o of g.children) if (o.material === m.ground || o.material === m.wall) o.layers.set(1)
@@ -650,13 +668,14 @@ export function buildWorld(scene, leafTex, reflection, sky) {
         if (part.done) {
           tile.job = null
           tile.group = part.value
-          scene.add(tile.group)
+          course.add(tile.group)
         }
       } while (tile.job && (visible || performance.now() < deadline))
     }
     if (tile.group) tile.group.visible = visible
   }
-  return function populate(s) {
+  return { lot, course, populate }
+  function populate(s) {
     const base = Math.floor(s / 88) * 88
     for (const [start, tile] of tiles) {
       if (start >= base - 88 && start <= base + 352) continue
@@ -666,7 +685,7 @@ export function buildWorld(scene, leafTex, reflection, sky) {
         continue
       }
       if (tile.group) {
-        scene.remove(tile.group)
+        course.remove(tile.group)
         disposeGeometry(tile.group)
       }
       tiles.delete(start)

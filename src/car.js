@@ -1,4 +1,5 @@
 import { T, paint, basic, texture, mesh, box, cylinder, beam, batch, surface, glow } from './mesh.js'
+import { nose, exhaust } from './front.js'
 import { wheels } from './wheels.js'
 import { lacquer, tail, line, sheet } from './coachwork.js'
 import { RoundedBoxGeometry } from '../vendor/RoundedBoxGeometry.js'
@@ -13,9 +14,13 @@ export function skyline(probe) {
   const alloy = paint(0x838483, 0.28, 0.83),
     black = paint(0x080a11, 0.55)
   const glass = lacquer(probe, true)
+  const tint = lacquer(probe, true)
+  tint.transparent = true
+  tint.opacity = 0.67
+  tint.depthWrite = false
+  tint.forceSinglePass = true
   const seam = paint(0x33323a, 0.47)
   const red = paint(0x750309, 0.28, 0.32, { emissive: 0x900004, emissiveIntensity: 0.4 })
-  const white = basic(0xffeed6)
   const tailGlow = glow()
   function round(mat, x, y, z, w, h, d, r = 0.024) {
     return mesh(body, new RoundedBoxGeometry(w, h, d, 3, r), mat, x, y, z)
@@ -95,11 +100,25 @@ export function skyline(probe) {
       ])
     }
   // Front/rear aero, bonnet and boot shut lines
-  round(pearl, 0, 0.51, -2.03, 1.84, 0.671, 0.52, 0.1)
-  round(carbon, 0, 0.163, -2.09, 1.9, 0.089, 0.493)
-  round(black, 0, 0.399, -2.282, 0.91, 0.302, 0.05)
-  round(carbon, 0, 0.73, -2.275, 0.81, 0.143, 0.042)
+  const headlights = nose({ body, pearl, carbon, chrome, black, seam, alloy, round, disk, loop })
   black.side = T.DoubleSide
+  // Cabin under the tinted side glass. The high belt hides the lower seats.
+  const suede = paint(0x252731, 0.88)
+  round(black, 0, 1.009, 0.061, 1.567, 0.067, 1.927)
+  round(suede, 0, 1.014, -0.793, 1.463, 0.123, 0.334)
+  round(black, 0, 1.303, -0.521, 0.237, 0.058, 0.057, 0.014)
+  beam(body, black, [0, 1.32, -0.506], [0, 1.381, -0.452], 0.017)
+  loop(carbon, 0.397, 1.029, -0.537, 0.147, 0.015).rotation.x = -0.32
+  disk(black, 0.397, 1.032, -0.537, 0.057, 0.087)
+  for (const d of [-1, 1]) {
+    const x = 0.389 * d
+    round(suede, x, 1.083, 0.318, 0.47, 0.284, 0.14, 0.053).rotation.x = 0.187
+    round(black, x, 1.236, 0.366, 0.289, 0.158, 0.117, 0.052).rotation.x = 0.147
+    for (const side of [-1, 1]) {
+      round(black, x + 0.207 * side, 1.079, 0.228, 0.101, 0.197, 0.19, 0.046)
+      beam(body, red, [x + side * 0.105, 1.184, 0.282], [x + side * 0.14, 1.043, 0.175], 0.034, 0.014)
+    }
+  }
   const lamps = tail({
     body,
     pearl,
@@ -116,8 +135,6 @@ export function skyline(probe) {
     label,
   })
   for (const d of [-1, 1]) {
-    round(white, d * 0.634, 0.76, -2.263, 0.412, 0.113, 0.054)
-    round(black, d * 0.664, 0.387, -2.26, 0.3, 0.184, 0.055)
     round(pearl, d * 0.91, 0.195, 0, 0.123, 0.149, 1.962, 0.03)
     round(carbon, d * 0.931, 0.133, 0, 0.124, 0.047, 2.01)
     for (const a of axles) {
@@ -179,7 +196,7 @@ export function skyline(probe) {
       topFront = [d * 0.648, 1.356, -0.394]
     const topRear = [d * 0.672, 1.362, 0.64],
       lowerRear = [d * 0.839, 1.067, 1.53]
-    sheet(body, glass, 16, 8, (u, t) => {
+    sheet(body, tint, 16, 8, (u, t) => {
       const x =
         (1 - u) * (lowerFront[0] * (1 - t) + topFront[0] * t) +
         u * (lowerRear[0] * (1 - t) + topRear[0] * t)
@@ -190,14 +207,49 @@ export function skyline(probe) {
       ]
     })
     patch(pearl, [[d * 0.687, 1.371, 0.521], topRear, [d * 0.858, 1.067, 1.634], [d * 0.847, 1.053, 1.19]])
+    line(
+      body,
+      carbon,
+      [
+        [d * 0.844, 0.968, -1.064],
+        [d * 0.726, 1.009, -1.022],
+        [0, 1.012, -1.021],
+      ],
+      0.011,
+    )
+    line(
+      body,
+      pearl,
+      [
+        [d * 0.845, 0.964, -1.068],
+        [d * 0.769, 1.174, -0.743],
+        [d * 0.666, 1.356, -0.398],
+        [d * 0.665, 1.37, -0.238],
+        [d * 0.684, 1.369, 0.62],
+      ],
+      0.026,
+    )
     beam(body, pearl, lowerFront, topFront, 0.058, 0.05)
     beam(body, pearl, topRear, lowerRear, 0.096, 0.085)
     beam(body, carbon, [d * 0.684, 1.362, 0.314], [d * 0.847, 1.026, 0.372], 0.068, 0.055)
     beam(body, carbon, lowerFront, lowerRear, 0.024, 0.026)
-    beam(body, seam, [d * 0.931, 1.015, 0.415], [d * 0.924, 0.259, 0.485], 0.009)
+    line(
+      body,
+      seam,
+      [
+        [d * 0.94, 0.214, -0.882],
+        [d * 0.95, 0.209, -0.435],
+        [d * 0.95, 0.209, 0.137],
+        [d * 0.94, 0.214, 0.431],
+      ],
+      0.003,
+    )
+    round(chrome, d * 0.951, 0.758, -1.109, 0.017, 0.028, 0.119, 0.007)
+    round(red, d * 0.962, 0.759, -1.139, 0.01, 0.021, 0.046, 0.004)
     round(carbon, d * 0.928, 0.891, 0.277, 0.023, 0.045, 0.155, 0.01)
     beam(body, carbon, [d * 0.81, 1, -0.796], [d * 0.985, 1.059, -0.746], 0.051)
     round(pearl, d * 1.041, 1.083, -0.742, 0.213, 0.118, 0.151, 0.046)
+    round(chrome, d * 0.946, 0.895, 0.266, 0.014, 0.017, 0.126, 0.007)
     round(carbon, d * 1.045, 1.08, -0.683, 0.185, 0.095, 0.048)
     line(body, carbon, [lowerFront, topFront, topRear, lowerRear], 0.015)
   }
@@ -209,12 +261,23 @@ export function skyline(probe) {
       -0.409 + 1.087 * t,
     ]
   })
-  patch(glass, [
-    [-0.817, 0.971, -1.082],
-    [0.817, 0.971, -1.082],
-    [0.654, 1.361, -0.39],
-    [-0.654, 1.361, -0.39],
-  ])
+  sheet(body, tint, 32, 16, (u, t) => {
+    const x = u * 2 - 1
+    return [
+      x * (0.825 - 0.167 * t),
+      0.973 + 0.388 * t + (0.026 + 0.022 * t) * (1 - x * x),
+      -1.081 + 0.687 * t - 0.026 * Math.sin(t * Math.PI),
+    ]
+  })
+  line(
+    body,
+    carbon,
+    Array.from({ length: 25 }, (_, i) => {
+      const x = i / 12 - 1
+      return [0.66 * x, 1.366 + 0.048 * (1 - x * x), -0.402]
+    }),
+    0.009,
+  )
   const windshield = (u, t) => {
     const x = u * 2 - 1
     return [
@@ -323,20 +386,13 @@ export function skyline(probe) {
   )
   shade.rotation.x = -Math.PI / 2
   shade.renderOrder = -2
-  const backfire = mesh(
-    body,
-    new T.ConeGeometry(0.09, 0.49, 12),
-    basic(0xffac43),
-    -0.604,
-    0.207,
-    2.62,
-    false,
-  )
-  backfire.rotation.x = Math.PI / 2
+  const backfire = exhaust(body)
   return {
     root,
     body,
-    update(p, rig) {
+    lamps: headlights.lamps,
+    update(p, rig, lights = true) {
+      headlights.update(lights)
       body.rotation.z = p.roll
       body.rotation.x = p.pitch
       for (const t of tires) {
@@ -345,7 +401,10 @@ export function skyline(probe) {
       }
       lamps(p)
       spill.opacity = 0.046 + 0.26 * p.brake
-      backfire.visible = p.shift > 0.115 && p.speed > 15 && p.power > 0.8
+      backfire(p)
+      // Keep real lights in the bumper view where the body is hidden.
+      headlights.lamps.position.copy(root.position)
+      headlights.lamps.quaternion.copy(root.quaternion).multiply(body.quaternion)
     },
   }
 }

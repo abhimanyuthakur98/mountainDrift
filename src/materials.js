@@ -1,5 +1,6 @@
 import { T, texture, paint, basic } from './mesh.js'
 import { random, mix, clamp } from './drive.js'
+import { weather } from './weather.js'
 import { sunDir } from './render.js'
 import maples from '../assets/maples.png'
 import roadURL from '../assets/asphalt.png'
@@ -95,6 +96,7 @@ function asphalt(reflection, aggregate) {
   })
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
+      ...weather,
       mirror: reflection.map,
       projectMirror: reflection.matrix,
       reflections: reflection.amount,
@@ -125,12 +127,21 @@ function asphalt(reflection, aggregate) {
       float lane=abs(abs(x-2.64)-.872);
       float tracks=1.-.19*exp(-lane*lane*5.8);
       diffuseColor.rgb*=tracks*(.79+3.8*worn);
+      if(parking>.5){
+        // Painted bay edges, angled towards the overlook.
+        vec2 bay=mat2(.58,-.815,.815,.58)*(coords-vec2(1.38,0.));
+        float stripe=abs(mod(bay.x,3.17)-1.585);
+        yellow=0.;
+        white=(1.-smoothstep(.044,.068,stripe))*step(-3.38,bay.y)*step(bay.y,2.52);
+        white=max(white,1.-smoothstep(.047,.074,abs(bay.y-2.52)));
+      }
+      diffuseColor.rgb*=1.-.48*rain-.21*parking;
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.96,.39,.029),yellow*wear);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.96,.91,.79),white*wear);
     `,
     )
     shader.fragmentShader =
-      'uniform sampler2D mirror;varying vec4 planar;uniform float reflections;\n' +
+      'uniform sampler2D mirror;varying vec4 planar;uniform float reflections, parking, clock;\n' +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
@@ -138,13 +149,30 @@ function asphalt(reflection, aggregate) {
       vec2 bump=texture2D(normalMap,vNormalMapUv).rg-.5;
       float wet=texture2D(roughnessMap,vRoughnessMapUv).b;
       float fresnel=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.);
-      vec2 waviness=bump*vec2(.034,.093)*(1.72-wet);
+      float water=clamp(wet*.74+.19*parking+.25*night+.58*rain,0.,1.);
+      vec2 waviness=bump*vec2(.047,.18)*(1.45-water);
+      if(rain>.5){
+        vec2 tile=coords*3.1;
+        float seed=fract(sin(dot(floor(tile),vec2(96.17,4.7)))*6734.51);
+        float age=fract(seed+clock*1.45);
+        vec2 drop=fract(tile)-vec2(.27+.44*seed,.5);
+        float ring=length(drop)-age*.31;
+        waviness+=drop*.108*exp(-abs(ring)*71.)*(1.-age);
+      }
       vec2 sampleUV=uvMirror+waviness;
       vec3 reflection=texture2D(mirror,sampleUV).rgb;
       vec2 blur=vec2(.002,.016)*(1.-wet*.62);
       reflection=.45*reflection+.275*(texture2D(mirror,sampleUV+blur).rgb+texture2D(mirror,sampleUV-blur).rgb);
       float fade=1.-smoothstep(19.,58.,length(vViewPosition));
-      outgoingLight+=reflection*reflections*fade*(.018+wet*.17)*(.15+fresnel);
+      float visibility=smoothstep(0.,.04,min(min(sampleUV.x,1.-sampleUV.x),min(sampleUV.y,1.-sampleUV.y)));
+      float sheen=(.042+water*.47)*(.23+fresnel)+parking*(.075+.1*water);
+      outgoingLight=mix(outgoingLight,reflection,clamp(sheen*reflections*fade*visibility,0.,.82));
+      // Pool of amber light directly below each overhanging road lamp.
+      if(parking<.5){
+        float pool=mod(coords.y+9.,44.)-22.;
+        vec2 dist=vec2(coords.x-3.45,pool)*vec2(.235,.16);
+        outgoingLight+=vec3(1.,.48,.16)*exp(-dot(dist,dist))*(night+.4*rain)*(.06+diffuseColor.rgb*1.82);
+      }
       #include <opaque_fragment>`,
       )
   }
@@ -197,6 +225,7 @@ function leaves(tex, evergreen = false) {
   // Backlighting through thin leaves approximates subsurface scattering.
   const mat = basic(0xffffff, { map: tex, side: T.DoubleSide, alphaTest: 0.39, vertexColors: true })
   mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, weather)
     shader.uniforms.sunDir = { value: sunDir }
     shader.vertexShader =
       'varying vec3 look;\n' +
@@ -215,6 +244,7 @@ function leaves(tex, evergreen = false) {
       diffuseColor.rgb=mix(vec3(natural),diffuseColor.rgb,.88);
       diffuseColor.rgb*=vec3(.63,.68,.79)+vec3(.51,.38,.17)*through;
       diffuseColor.rgb+=through*natural*vec3(.12,.04,.014);
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.036,.086,.25),night)*mix(vec3(1.),vec3(.38,.52,.61),rain);
     `,
       )
   }

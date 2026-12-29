@@ -10,14 +10,38 @@
 <meta property="og:type" content="website">
 <meta property="og:description" content="Take on 22 bends in the mountains of Japan. How long can you keep a drift going?">
 <meta property="og:image" content="https://abhimanyuthakur98.github.io/mountainDrift/preview.jpg">
-<meta property="og:image:alt" content="A white coupe drifting through a bend overlooking Mount Fuji at sunset">
+<meta property="og:image:alt" content="Mountain Drift at the Hakone parking overlook, with a pearl-white coupe and Mount Fuji at sunset">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 68 68'%3E%3Crect width='68' height='68' rx='13' fill='%2317191f'/%3E%3Ccircle cx='39' cy='30' r='20' fill='%23ff3d30'/%3E%3Cpath fill='white' d='M0 54L29 18L39 31L47 22L68 54H49L45 48H54L46 38L29 57L39 45L29 34L12 54Z'/%3E%3C/svg%3E">
 <style>/*STYLE*/</style>
 </head>
 <body>
 <canvas id="game" aria-label="Mountain Drift. A downhill drift run at Hakone Pass. Press W to accelerate and Escape for controls."></canvas>
-<div id="hud">
+<main id="home" hidden>
+  <nav>
+    <div id="brand"><span class="flag"></span>Hakone Pass <small lang="ja">箱根峠</small></div>
+    <button id="homeRanks" aria-label="Leaderboard"><svg viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0zM6 5H2q0 7 5 7m11-7h4q0 7-5 7M12 15v5m-4 1h8"/></svg><span>Leaderboard</span></button>
+    <button id="homeSettings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><path d="M10 2h4l.7 2.4 2 .9 2.4-1.1 2.1 3.5L19.5 10l.1 3.5 1.8 2.1-2.2 3.7-2.7-.8-2 1.1L14 22h-4l-.6-2.5-2.1-1-2.6.8-2.1-3.6 1.8-2.1V10L2.8 7.7l2.1-3.5 2.4 1.1 2-.9z"/></svg><span>Settings</span></button>
+  </nav>
+  <section class="raceTitle">
+    <h1>Mountain<br><em>Drift</em><i></i></h1>
+    <div class="routeInfo">3.55 km <i></i> 22 bends <i></i> 276 m descent</div>
+  </section>
+  <section class="launch">
+    <div id="weather" role="group" aria-label="Time and weather">
+      <button data-sky="golden" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M2 17h20M5 21h14M6 14a6 6 0 0 1 12 0M12 2v3M3 6l2.4 2M21 6l-2.4 2M1 13h2M21 13h2"/></svg>Golden hour</button>
+      <button data-sky="night" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20.6 14.3A9.3 9.3 0 0 1 9.8 3.4 9.2 9.2 0 1 0 20.6 14.3Z"/></svg>Night</button>
+      <button data-sky="rain" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 14a4.5 4.5 0 0 1 1-9 6.5 6.5 0 0 1 12 2 4 4 0 0 1 1 7M9 12l-3 6m8-6-4 9m8-8-2 5"/></svg>Rain</button>
+    </div>
+    <button id="startRun">Start run <svg viewBox="0 0 36 20"><path d="M1 10h33M25 2l9 8-9 8"/></svg><kbd>Enter</kbd></button>
+  </section>
+  <div class="modelName">Nissan Skyline GT-R <b>R34</b></div>
+</main>
+<div id="intro" hidden>
+  <div><span class="flag"></span> Japan &nbsp; / &nbsp; 箱根峠<strong>Hakone Pass</strong></div>
+  <button id="skip">Skip intro <svg viewBox="0 0 24 24"><path d="M4 5l11 7-11 7zM19 5v14"/></svg></button>
+</div>
+<div id="hud" hidden>
   <header>
     <div id="location">
       <svg class="logo" viewBox="0 0 68 52" fill="none"><circle cx="39" cy="22" r="20" fill="#ff3d30"/><path d="M0 46L29 10L39 23L47 14L68 46H49L45 40H54L46 27L39 34L29 21L9 46Z" fill="white"/><path d="M15 46L29 28L34 34L31 34L28 39L39 36L46 46Z" fill="white"/></svg>
@@ -77,6 +101,7 @@
           <h3>Driving</h3>
           <button title="Helps catch a slide as you release steering" id="assist" aria-pressed="true">Steering assist <b>On</b></button>
           <button id="camera" title="Change camera view">Camera <b>Chase</b></button>
+          <button id="lights" aria-pressed="true">Headlights <b>On</b></button>
           <button id="rewindPref" title="Offer a rewind when you lose a streak and have rewinds left" aria-pressed="true">Rewind prompts <b>On</b></button>
         </div>
         <div class="sound" id="mixer">
@@ -99,6 +124,7 @@
           <dt>Accelerate</dt><dd>W / ↑</dd><dt>Brake</dt><dd>S / ↓</dd>
           <dt>Steer</dt><dd>A D / ← →</dd><dt>Handbrake</dt><dd>Space</dd>
           <dt>Rewind after a crash</dt><dd>R</dd><dt>Continue run</dt><dd>Enter</dd>
+          <dt>Headlights</dt><dd>H</dd>
           <dt>Camera</dt><dd>C</dd><dt>Leaderboard</dt><dd>L</dd>
           <dt>Mute</dt><dd>M</dd><dt>Pause</dt><dd>Esc</dd>
         </dl>
@@ -108,7 +134,7 @@
     </div>
     <div id="results"></div>
     <button id="viewBoard" class="standings">Global leaderboard <svg viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0zM6 5H2q0 7 5 7m11-7h4q0 7-5 7M12 15v5m-4 1h8"/></svg></button>
-    <div id="actions"><button id="resume"><svg viewBox="0 0 22 22"><path d="M6 3l12 8-12 8Z" fill="currentColor"/></svg>Resume</button><button id="restart"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 1.5 7"/></svg>Restart run</button></div>
+    <div id="actions"><button id="toHome" title="Main menu" aria-label="Main menu"><svg viewBox="0 0 24 24"><path d="M2 11 12 2l10 9M5 9v12h5v-7h4v7h5V9"/></svg></button><button id="resume"><svg viewBox="0 0 22 22"><path d="M6 3l12 8-12 8Z" fill="currentColor"/></svg><span>Resume</span></button><button id="restart"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 1.5 7"/></svg>Restart run</button></div>
   </section>
 </div>
 <dialog id="board" class="panel" aria-labelledby="rankHeading">

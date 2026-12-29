@@ -1,5 +1,6 @@
 import { T } from './mesh.js'
 import { at, grade, clamp, mix } from './drive.js'
+import { weather, rainfall } from './weather.js'
 import fuji from '../assets/fuji.png'
 
 const pi = Math.PI
@@ -48,6 +49,7 @@ function envMap(image) {
 }
 
 const skyShader = `uniform sampler2D sky;uniform vec3 sun;
+  uniform float night,rain;
   vec3 panorama(vec3 d){
     float a=atan(d.x,-d.z)-${bearing};
     float u=0.5+a/${span};
@@ -56,8 +58,24 @@ const skyShader = `uniform sampler2D sky;uniform vec3 sun;
     float v=.436+asin(d.y)/.675;
     v+=smoothstep(0.,.55,edge)*(.019*sin(a*8.+v*4.)+.007*sin(a*19.-v*5.));
     vec3 color=texture2D(sky,vec2(u,v)).rgb;
-    color=mix(color,vec3(.075,.23,.52),smoothstep(.94,1.35,v));
-    color+=vec3(2.,1.24,.6)*pow(max(0.,dot(sun,d)),5100.);
+    // Avoid stretching the last row into vertical bands above the panorama.
+    color=mix(color,vec3(.139,.266,.506),smoothstep(.852,1.04,v));
+    if(night>.5) {
+      float luminance=dot(color,vec3(.24,.64,.12));
+      vec3 blue=vec3(.002,.006,.018)+vec3(.038,.09,.205)*pow(luminance,.94);
+      vec2 skyUV=vec2(a,asin(d.y));
+      vec2 star=skyUV*257.;
+      float hash=fract(sin(dot(floor(star),vec2(345.1,431.3)))*5145.8);
+      blue+=smoothstep(.987,1.,hash)*(1.-smoothstep(.07,.45,length(fract(star)-.5)))*smoothstep(.093+.125*exp(-abs(a)*5.),.267,d.y)*.51;
+      float moon=length(skyUV-vec2(-.27,.153));
+      blue+=vec3(.68,.81,1.)*((1.-smoothstep(.019,.021,moon))*1.6+exp(-moon*19.)*.22);
+      color=blue;
+    }
+    else if(rain>.5) {
+      float mist=dot(color,vec3(.2126,.7152,.0722));
+      color=vec3(.044,.066,.087)+vec3(.21,.265,.32)*mist;
+    }
+    else color+=vec3(2.,1.24,.6)*pow(max(0.,dot(sun,d)),5100.);
     return color;
   }`
 // Fade far switchbacks into their corresponding point in the mountain panorama.
@@ -67,6 +85,7 @@ export function valleyFog(material, sky) {
   material.customProgramCacheKey = () => key + '-valley'
   material.onBeforeCompile = function (shader, renderer) {
     compile.call(this, shader, renderer)
+    Object.assign(shader.uniforms, weather)
     shader.uniforms.sky = { value: sky }
     shader.uniforms.sun = { value: sunDir }
     shader.vertexShader =
@@ -95,7 +114,7 @@ function skyDome(scene, sky) {
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
-      uniforms: { sky: { value: sky }, sun: { value: sunDir } },
+      uniforms: { ...weather, sky: { value: sky }, sun: { value: sunDir } },
       vertexShader: `varying vec3 dir;
     void main(){dir=position;gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+position,1.);}`,
       fragmentShader:
@@ -124,7 +143,9 @@ export function pipeline(canvas, sky) {
   sun.shadow.mapSize.set(2048, 2048)
   sun.shadow.bias = -0.00031
   sun.shadow.normalBias = 0.023
-  scene.add(sun, sun.target, new T.HemisphereLight(0xfff5fb, 0xbd9790, 1.19))
+  const fill = new T.HemisphereLight(0xfff5fb, 0xbd9790, 1.19)
+  scene.add(sun, sun.target, fill)
+  const drops = rainfall(scene)
   const type = renderer.extensions.has('EXT_color_buffer_float') ? T.HalfFloatType : T.UnsignedByteType
   const depth = new T.DepthTexture(1, 1, T.UnsignedIntType)
   const dest = new T.WebGLRenderTarget(1, 1, { type, samples: 2, depthTexture: depth })
@@ -257,12 +278,32 @@ export function pipeline(canvas, sky) {
     lastProbe = -100
   }
   resize()
+  function atmosphere(mode, parked) {
+    const night = mode === 'night',
+      rain = mode === 'rain'
+    weather.parking.value = +parked
+    weather.night.value = +night
+    weather.rain.value = +rain
+    drops.visible = rain
+    sun.color.setHex(night ? 0x89baff : rain ? 0xd4e3ff : 0xffd098)
+    sun.intensity = night ? 0.58 : rain ? 1.02 : 3.42
+    fill.color.setHex(night ? 0x7ebaff : rain ? 0xc2d9ff : 0xfff5fb)
+    fill.groundColor.setHex(night ? 0x4c3a64 : rain ? 0x908da6 : 0xbd9790)
+    fill.intensity = night ? 0.46 : rain ? 1.47 : 1.19
+    scene.environmentIntensity = night ? 0.058 : rain ? 0.28 : 0.52
+    scene.fog.color.setHex(night ? 0x151e39 : rain ? 0x788797 : 0xc4acac)
+    scene.fog.density = night ? 0.013 : rain ? 0.016 : 0.0058
+    lastProbe = -100
+    frame = 0
+  }
   const normal = new T.Vector3(),
     ground = new T.Vector3(),
     forward = new T.Vector3()
   const offset = new T.Vector3(),
     point = new T.Vector3()
-  function draw(p) {
+  function draw(p, elapsed = p.elapsed) {
+    weather.clock.value = elapsed
+    const parked = weather.parking.value > 0
     const b = at(p.s),
       center = at(p.s + 11)
     sun.target.position.set(center.x, center.y, center.z)
@@ -292,10 +333,11 @@ export function pipeline(canvas, sky) {
       car.visible = true
       lastProbe = p.s
     }
-    if (quality === 'High' && frame++ % 2 === 0) {
+    if (quality === 'High' && (frame++ % 2 === 0 || parked || !p.elapsed)) {
       // Reflect across the local road tangent plane. Exclude asphalt and terrain.
       ground.set(b.x, b.y, b.z)
       normal.set(Math.sin(b.a) * grade(p.s), 1, -Math.cos(b.a) * grade(p.s)).normalize()
+      if (parked) normal.set(0, 1, 0)
       offset.copy(camera.position).sub(ground).reflect(normal)
       reflected.position.copy(ground).add(offset)
       camera.getWorldDirection(forward)
@@ -314,11 +356,15 @@ export function pipeline(canvas, sky) {
     renderer.render(scene, camera)
     point.copy(camera.position).addScaledVector(sunDir, 50).project(camera)
     const vis = clamp((camera.getWorldDirection(forward).dot(sunDir) - 0.54) * 4)
-    uniforms.sun.value.set(point.x * 0.5 + 0.5, point.y * 0.5 + 0.5, vis)
+    uniforms.sun.value.set(
+      point.x * 0.5 + 0.5,
+      point.y * 0.5 + 0.5,
+      vis * (1 - weather.night.value - weather.rain.value),
+    )
     uniforms.speed.value = clamp((p.speed - 13) / 31)
     renderer.setRenderTarget(null)
     renderer.render(quad, quadCamera)
   }
-  return { camera, scene, draw, resize, reflection, local, attach }
+  return { camera, scene, draw, resize, reflection, local, attach, atmosphere }
 }
 export const skyURL = fuji

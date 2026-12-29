@@ -185,7 +185,7 @@ body:has(#board[open]) #menu,
   letter-spacing: 0.055em;
   font-size: 0.9em;
 }
-:is(#assist, #rewindPref) b::after {
+:is(#assist, #rewindPref, #lights) b::after {
   content: '';
   width: 2.35em;
   height: 1.22em;
@@ -195,7 +195,7 @@ body:has(#board[open]) #menu,
   margin-left: 0.65em;
   transform: skew(-10deg);
 }
-:is(#assist, #rewindPref)[aria-pressed='true'] b::after {
+:is(#assist, #rewindPref, #lights)[aria-pressed='true'] b::after {
   background-color: var(--accent);
   background-position: right 0.16em center;
 }
@@ -346,6 +346,13 @@ body:has(#board[open]) #menu,
 #actions svg {
   width: 0.95em;
   height: 0.95em;
+}
+#actions #toHome {
+  flex: 0 0 2.25em;
+}
+#actions #toHome svg {
+  width: 1.12em;
+  height: 1.12em;
 }
 #actions #resume,
 #actions #resume[hidden] + #restart,

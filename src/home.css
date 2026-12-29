@@ -1,0 +1,318 @@
+#hud[hidden],
+#home[hidden],
+#intro[hidden] {
+  display: none;
+}
+#home,
+#intro {
+  --gutter: max(5.6vw, env(safe-area-inset-left));
+  position: fixed;
+  inset: 0;
+  text-transform: uppercase;
+  text-shadow: 0 2px 12px #0405137a;
+  background:
+    linear-gradient(90deg, #070b16cc, #080c1770 27%, transparent 57%),
+    linear-gradient(0deg, #070913a8, transparent 34%, transparent 76%, #0a0b1757);
+}
+#home nav,
+#brand,
+#home button,
+#intro button,
+.routeInfo,
+#weather,
+.modelName {
+  display: flex;
+  align-items: center;
+}
+#home button,
+#intro button {
+  text-transform: uppercase;
+  background: none;
+  gap: 0.68em;
+  text-shadow: 0 1px 7px #05061089;
+  letter-spacing: 0.085em;
+  font-size: clamp(13px, min(1.24vw, 2.47vh), 24px);
+  padding: 0.7em 0.22em;
+  transition:
+    color 0.18s,
+    background 0.18s,
+    filter 0.18s;
+}
+#home nav {
+  position: absolute;
+  left: var(--gutter);
+  right: var(--gutter);
+  top: 5%;
+  gap: 2vw;
+}
+#brand {
+  margin-right: auto;
+  font-size: clamp(16px, 1.55vw, 36px);
+  gap: 0.65em;
+  letter-spacing: 0.06em;
+}
+#brand small {
+  font:
+    700 0.68em 'Yu Gothic',
+    sans-serif;
+  letter-spacing: 0.18em;
+  border-left: 1px solid #ffffff70;
+  padding-left: 1.1em;
+}
+#home svg,
+#intro svg {
+  width: 1.29em;
+  height: 1.29em;
+}
+#home nav button:hover,
+#intro button:hover {
+  color: #ffb499;
+}
+.raceTitle,
+.launch {
+  position: absolute;
+  left: var(--gutter);
+}
+.raceTitle {
+  top: 25%;
+}
+.raceTitle h1 {
+  font-size: min(9.2vw, 16.36vh);
+  line-height: 0.808;
+  letter-spacing: -0.034em;
+  margin-left: -0.025em;
+  text-shadow: 0 0.025em 0.12em #10111e55;
+}
+.raceTitle em {
+  color: #ff3929;
+}
+.raceTitle h1 i {
+  display: inline-block;
+  width: 0.078em;
+  height: 0.665em;
+  margin-left: 0.17em;
+  transform: skew(-15deg);
+  box-shadow:
+    0.12em 0 #ff392990,
+    0.24em 0 #ff39294a;
+  background: #ff3929;
+}
+.routeInfo {
+  font-size: clamp(11px, min(1.21vw, 2.4vh), 22px);
+  letter-spacing: 0.115em;
+  margin-top: 1.6em;
+  gap: 0.97em;
+}
+.routeInfo i {
+  width: 1px;
+  height: 0.85em;
+  transform: skew(-18deg);
+  background: #fff9;
+}
+.launch {
+  bottom: 9.3%;
+  width: clamp(300px, 25.5vw, 532px);
+}
+#weather {
+  justify-content: space-between;
+  margin-bottom: 1.34em;
+  gap: 0.38em;
+}
+#weather button {
+  border-bottom: 0.15em solid transparent;
+  color: #dbdbe0;
+  gap: 0.47em;
+  padding: 0.88em 0.18em;
+  font-size: clamp(13px, 1.13vw, 22px);
+}
+#weather button:hover,
+#weather button[aria-pressed='true'] {
+  color: white;
+  border-color: var(--red);
+}
+#weather button[aria-pressed='true'] svg {
+  color: #ff6549;
+}
+#home #startRun {
+  width: 100%;
+  padding: 0 1.05em;
+  height: clamp(54px, 9.3vh, 92px);
+  transform: skew(-9deg);
+  background: #ed372a;
+  font:
+    italic 800 clamp(23px, 2.22vw, 42px) / 1 Race,
+    sans-serif;
+  letter-spacing: 0.02em;
+  text-shadow: none;
+  gap: 0.55em;
+  box-shadow: 0 0.25em 1.4em #13020a47;
+}
+#home #startRun:hover {
+  filter: brightness(1.18);
+}
+#home #startRun svg {
+  width: 1.18em;
+  stroke-width: 2.7;
+}
+#startRun kbd {
+  margin-left: auto;
+  font:
+    700 0.5em Race,
+    sans-serif;
+  letter-spacing: 0.05em;
+  border-color: #ffffff91;
+  box-shadow: none;
+}
+.modelName {
+  position: absolute;
+  bottom: 9.3%;
+  right: var(--gutter);
+  gap: 0.7em;
+  font:
+    italic 800 clamp(18px, 1.82vw, 36px) Race,
+    sans-serif;
+  letter-spacing: 0.018em;
+}
+.modelName b {
+  font:
+    700 0.62em Race,
+    sans-serif;
+  letter-spacing: 0.08em;
+  padding: 0.16em 0.45em;
+  border: 1px solid #ffffffa6;
+  transform: skew(-10deg);
+}
+#intro {
+  background: linear-gradient(transparent 55%, #040815bf);
+  border-block: 6.8vh solid #050609;
+}
+#intro div {
+  position: absolute;
+  bottom: 8%;
+  left: var(--gutter);
+  font-size: clamp(13px, 1.12vw, 28px);
+  letter-spacing: 0.19em;
+}
+#intro .flag {
+  display: inline-block;
+  margin-right: 0.55em;
+  vertical-align: middle;
+}
+#intro strong {
+  display: block;
+  font-size: clamp(37px, 5vw, 132px);
+  margin-top: 0.16em;
+  letter-spacing: 0.01em;
+}
+#intro button {
+  position: absolute;
+  right: var(--gutter);
+  bottom: 8%;
+}
+@media (pointer: coarse) {
+  #startRun kbd {
+    display: none;
+  }
+  #home #startRun {
+    justify-content: center;
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  #home {
+    background: linear-gradient(
+      180deg,
+      #0608159c,
+      #0a102341 29%,
+      transparent 44%,
+      transparent 58%,
+      #060916d7
+    );
+  }
+  #home nav {
+    top: 3%;
+  }
+  #home nav span:not(.flag),
+  #brand small {
+    display: none;
+  }
+  #home nav button {
+    padding: 0.65em;
+  }
+  .raceTitle {
+    top: 13.4%;
+  }
+  .raceTitle h1 {
+    font-size: min(15.7vw, 10.9vh);
+  }
+  .routeInfo {
+    font-size: min(3.15vw, 1.98vh);
+    margin-top: 1.15em;
+  }
+  .launch {
+    width: min(84vw, 440px);
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: max(5.9%, env(safe-area-inset-bottom));
+  }
+  #weather {
+    margin-bottom: 0.8em;
+  }
+  #weather button {
+    font-size: clamp(12px, 3.7vw, 18px);
+  }
+  #home #startRun {
+    height: clamp(42px, 7.8vh, 76px);
+  }
+  .modelName {
+    font-size: clamp(15px, 3.9vw, 25px);
+    bottom: 27%;
+  }
+  #intro button {
+    bottom: auto;
+    top: 2%;
+  }
+}
+@media (min-aspect-ratio: 4/5) and (max-aspect-ratio: 1/1) {
+  .routeInfo {
+    font-size: 1.55vw;
+  }
+}
+@media (aspect-ratio > 1/1) and (max-height: 540px) {
+  #home nav {
+    top: 3%;
+  }
+  #home nav span:not(.flag) {
+    display: none;
+  }
+  .raceTitle {
+    top: 21%;
+  }
+  .raceTitle h1 {
+    font-size: min(9vw, 15.2vh);
+  }
+  .routeInfo {
+    margin-top: 0.95em;
+    font-size: 10px;
+  }
+  #weather button {
+    font-size: 11px;
+    gap: 0.35em;
+    letter-spacing: 0.04em;
+    padding-block: 0.62em;
+  }
+  #weather {
+    margin-bottom: 0.73em;
+  }
+  .launch {
+    width: max(223px, 30.5vw);
+    bottom: 6%;
+  }
+  #home #startRun {
+    height: clamp(36px, 11.1vh, 50px);
+    font-size: 20px;
+  }
+  .modelName {
+    bottom: 6%;
+    font-size: 14px;
+  }
+}

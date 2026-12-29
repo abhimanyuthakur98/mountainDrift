@@ -1,4 +1,5 @@
-import { T, basic, texture, mesh } from './mesh.js'
+import { weather } from './weather.js'
+import { T, basic, texture, mesh, glow } from './mesh.js'
 import { mixControls } from './radio.js'
 import { at, clamp, random, mix } from './drive.js'
 
@@ -25,7 +26,7 @@ export function effects(scene) {
   })
   noise.colorSpace = T.NoColorSpace
   const smokeMaterial = new T.ShaderMaterial({
-    uniforms: { noiseMap: { value: noise } },
+    uniforms: { ...weather, noiseMap: { value: noise } },
     transparent: true,
     depthWrite: false,
     vertexShader: `
@@ -42,21 +43,28 @@ export function effects(scene) {
     }`,
     fragmentShader: `
     uniform sampler2D noiseMap;
+    uniform float night, rain;
     varying vec2 tex;
     varying vec4 params;
     void main(){
       vec2 p=tex-.5;
-      float angle=params.z+params.w*.65;
+      float angle=params.z+params.w*1.47;
+      p.y+=.047*sin(8.*p.x+angle*2.)*params.w;
       vec2 q=mat2(cos(angle),-sin(angle),sin(angle),cos(angle))*p;
       float turbulent=texture2D(noiseMap,q*.9+.5).r;
       float swirl=texture2D(noiseMap,q*.61+.5+vec2(params.w*.1,-.14*params.w)).r;
-      float cloud=1.-smoothstep(.095,.48,length(p)+(swirl-.47)*.28);
+      vec2 curl=vec2(swirl-.5,turbulent-.5)*(.062+.12*params.w);
+      float eddy=texture2D(noiseMap,fract(q*1.74+curl+.5+params.w*.6)).r;
+      float cloud=1.-smoothstep(.075,.47,length(p)+(swirl-.47)*.29+(eddy-.5)*.12);
       float opacity=params.y*cloud*smoothstep(.045,.31,tex.y)*(.18+turbulent*1.44);
       vec3 color=mix(vec3(.35,.403,.475),vec3(.95,.86,.76),.28*tex.y+.61*turbulent);
-      gl_FragColor=vec4(color,opacity);
+      color*=.65+.58*eddy;
+      color=mix(color,vec3(.34,.43,.56)*(.6+.73*eddy),rain);
+      color=mix(color,vec3(.071,.102,.16)+vec3(.47,.017,.009)*pow(1.-params.w,6.),night);
+      gl_FragColor=vec4(color,opacity*(1.-smoothstep(.39,.5,length(p))));
     }`,
   })
-  const capacity = 144
+  const capacity = 172
   const vapor = new T.InstancedMesh(new T.PlaneGeometry(1, 1), smokeMaterial, capacity)
   const plumes = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
   vapor.geometry.setAttribute('plume', plumes)
@@ -65,7 +73,7 @@ export function effects(scene) {
   vapor.renderOrder = 2
   scene.add(vapor)
   // Keep particle births through a rewind plus the maximum smoke lifetime.
-  // Only the latest 144 billboards are sent to the GPU.
+  // Only the latest billboards are sent to the GPU.
   const smoke = Array.from({ length: 640 }, () => ({
     position: new T.Vector3(),
     born: -Infinity,
@@ -103,14 +111,38 @@ export function effects(scene) {
   const tmp = new T.Object3D()
   for (let i = 0; i < count; i++)
     leaves.setColorAt(i, new T.Color([0xff6940, 0xcf3114, 0xffae28, 0xfc4f22, 0xfbd556][i % 5]))
+  // Feathered tire edges, broken tread channels and granular asphalt wear.
+  const rubber = texture(128, 256, (c, w, h) => {
+    const tread = random(649)
+    for (let i = 0; i < w; i++) {
+      const x = i / w
+      const groove = [0.18, 0.38, 0.62, 0.82].some((t) => Math.abs(x - t) < 0.017)
+      const a = clamp(Math.min(x, 1 - x) * 12) * (groove ? 0.38 : 1)
+      for (let j = 0; j < h; j += 4) {
+        c.fillStyle = 'rgba(255,255,255,' + a * (0.58 + 0.41 * tread()) + ')'
+        c.fillRect(i, j, 1, 4)
+      }
+    }
+  })
+  rubber.wrapT = T.RepeatWrapping
   const track = new T.BufferGeometry()
   const data = new T.BufferAttribute(new Float32Array(768 * 6 * 3), 3).setUsage(T.DynamicDrawUsage)
+  const uv = new T.BufferAttribute(new Float32Array(768 * 6 * 2), 2).setUsage(T.DynamicDrawUsage)
+  const shade = new T.BufferAttribute(new Float32Array(768 * 6 * 4), 4).setUsage(T.DynamicDrawUsage)
+  track.setAttribute('uv', uv)
+  track.setAttribute('color', shade)
   track.setAttribute('position', data)
   track.setDrawRange(0, 0)
   const skid = mesh(
     scene,
     track,
-    basic(0x0e1017, { side: T.DoubleSide, transparent: true, opacity: 0.65, depthWrite: false }),
+    basic(0x06060b, {
+      map: rubber,
+      vertexColors: true,
+      side: T.DoubleSide,
+      transparent: true,
+      depthWrite: false,
+    }),
     0,
     0,
     0,
@@ -119,8 +151,27 @@ export function effects(scene) {
   skid.layers.set(1)
   skid.frustumCulled = false
   skid.renderOrder = -3
-  const sparks = new T.InstancedMesh(new T.BoxGeometry(0.018, 0.018, 0.16), basic(0xffc837), 32)
-  scene.add(sparks)
+  const sparks = new T.InstancedMesh(
+    new T.BoxGeometry(0.016, 0.016, 1),
+    basic(0xffffff, {
+      blending: T.AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+    }),
+    88,
+  )
+  const flash = new T.Sprite(
+    new T.SpriteMaterial({
+      map: glow(),
+      color: 0xff7920,
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+    }),
+  )
+  const sparkColor = new T.Color(),
+    velocity = new T.Vector3(),
+    axis = new T.Vector3(0, 0, 1)
+  scene.add(sparks, flash)
   sparks.frustumCulled = false
   const markedAt = new Float64Array(768)
   const impacts = []
@@ -136,12 +187,14 @@ export function effects(scene) {
       prev = null
       segments = hit = 0
       impacts.length = 0
-      sparks.visible = false
+      flash.visible = sparks.visible = false
       vapor.count = cloud = spin = 0
     },
     update(p, dt, reversing = false) {
       if (!p.elapsed && !reversing) idle += dt
       const t = idle + p.elapsed
+      const wet = weather.rain.value
+      mat.color.setScalar(weather.night.value ? 0.12 : wet ? 0.54 : 1)
       if (reversing) {
         prev = null
         spin = 0
@@ -166,29 +219,57 @@ export function effects(scene) {
       }
       leaves.instanceMatrix.needsUpdate = true
       if (!reversing && p.hit > hit + 0.03) {
-        impacts.push({ ...at(p.s, 5.32 * Math.sign(p.offset), 0.58), born: p.elapsed })
+        const side = Math.sign(p.offset)
+        impacts.push({ ...at(p.s, 5.42 * side, 0.58), born: p.elapsed, side, power: p.hit, speed: p.speed })
         if (impacts.length > 14) impacts.shift()
       }
       hit = p.hit
       const impact = impacts[impacts.length - 1]
-      sparks.visible = !!impact && p.elapsed - impact.born <= 0.45
+      sparks.visible = !!impact && p.elapsed - impact.born <= 0.64
+      flash.visible = false
       if (sparks.visible) {
-        const f = p.elapsed - impact.born
-        for (let i = 0; i < 32; i++) {
-          const r = i * 1.79
-          tmp.position.set(
-            impact.x + f * (Math.sin(r) * 6 - 3 * Math.sin(impact.a)),
-            impact.y + (i % 5) * f - 9.8 * f * f,
-            impact.z + f * (Math.cos(r) * 6 + 3 * Math.cos(impact.a)),
+        const age = p.elapsed - impact.born
+        flash.visible = age < 0.21
+        flash.position.set(impact.x, impact.y, impact.z)
+        flash.material.opacity = clamp(1 - age / 0.21)
+        flash.scale.setScalar(1.45 + impact.power * 1.9)
+        const sn = Math.sin(impact.a),
+          cs = Math.cos(impact.a)
+        let live = 0
+        const count = Math.round(33 + 55 * impact.power)
+        for (let i = 0; i < count; i++) {
+          const f = age - 0.003 * (i % 12)
+          const life = 0.22 + 0.39 * (0.5 + 0.5 * Math.sin(i * 81.39))
+          if (f < 0 || f >= life) continue
+          const lateral = -impact.side * (0.51 + 5.45 * Math.sin(i * 3.78) ** 2)
+          const along = impact.speed * (0.18 + 0.42 * Math.sin(i * 27.29)) - 3.21
+          const lift = 1.3 + 3.6 * Math.cos(i * 4.29)
+          const y = lift * f - 7.91 * f * f
+          const bounce = y < -0.51
+          velocity.set(
+            cs * lateral + sn * along,
+            (lift - 15.82 * f) * (bounce ? -0.33 : 1),
+            sn * lateral - cs * along,
           )
-          tmp.rotation.set(f * 3, r, 1)
-          tmp.scale.setScalar(1.1 - f * 2)
+          tmp.position.set(
+            impact.x + velocity.x * f,
+            impact.y + (bounce ? -0.51 - (y + 0.51) * 0.33 : y) - along * f * 0.09,
+            impact.z + velocity.z * f,
+          )
+          const heat = 1 - f / life
+          const size = 0.37 + 0.7 * heat
+          tmp.scale.set(size, size, 0.025 + velocity.length() * 0.038 * heat)
+          tmp.quaternion.setFromUnitVectors(axis, velocity.normalize())
           tmp.updateMatrix()
-          sparks.setMatrixAt(i, tmp.matrix)
+          sparks.setMatrixAt(live, tmp.matrix)
+          sparks.setColorAt(live++, sparkColor.setRGB(4.1 * heat, 1.56 * heat * heat, 0.47 * heat ** 5))
         }
+        sparks.count = live
+        if (sparks.instanceColor) sparks.instanceColor.needsUpdate = true
         sparks.instanceMatrix.needsUpdate = true
       }
-      if (!reversing && p.skid > 0.21 && p.speed > 4) {
+      const sliding = p.skid > 0.21
+      if (!reversing && (sliding || (wet && p.speed > 6)) && p.speed > 4) {
         const ang = p.slide + p.dir
         const sc = Math.sin(ang),
           cc = Math.cos(ang),
@@ -200,14 +281,26 @@ export function effects(scene) {
             const a = at(p.s - 1.32 * cc - x * sc, p.offset - 1.32 * sc + x * cc, 0.025)
             pair.push(a)
           }
-          if (prev && p.s - prev.s < 4) {
+          pair.density = sliding ? clamp(0.23 + 0.74 * p.skid + 0.34 * p.heat) * (1 - 0.45 * wet) : 0
+          if (prev && p.s - prev.s < 4 && (prev.density || pair.density)) {
             markedAt[segments % 768] = p.elapsed
             const n = (segments++ % 768) * 6,
               k = 2 * i
             let j = n
-            for (const a of [prev[k], prev[k + 1], pair[k], pair[k], prev[k + 1], pair[k + 1]])
+            for (const [patch, edge] of [
+              [prev, 0],
+              [prev, 1],
+              [pair, 0],
+              [pair, 0],
+              [prev, 1],
+              [pair, 1],
+            ]) {
+              const a = patch[k + edge]
+              uv.setXY(j, edge, patch === pair ? p.s : prev.s)
+              shade.setXYZW(j, 1, 1, 1, patch.density)
               data.setXYZ(j++, a.x, a.y, a.z)
-            data.needsUpdate = true
+            }
+            data.needsUpdate = uv.needsUpdate = shade.needsUpdate = true
             track.setDrawRange(0, Math.min(768, segments) * 6)
           }
         }
@@ -223,10 +316,10 @@ export function effects(scene) {
             const a = pt.a + ang
             const wake = p.speed * 0.07
             const slipSide = ix === 0 ? -1 : 1
-            q.power = clamp(0.16 * p.skid + 0.98 * p.heat)
+            q.power = wet ? clamp(p.speed / 55 + 0.27 * p.skid) : clamp(0.24 * p.skid + 1.07 * p.heat)
             q.born = p.elapsed + spin
             q.rot = rng() * 6.28
-            q.lifetime = 1.05 + rng() * 0.62
+            q.lifetime = wet ? 0.51 + rng() * 0.44 : 1.23 + rng() * 0.74
             q.position.set(
               mix(last.x, pt.x, alpha),
               mix(last.y, pt.y, alpha) + 0.218,
@@ -234,7 +327,7 @@ export function effects(scene) {
             )
             q.drift.set(
               (rng() - 0.5) * 1.55 + Math.sin(a) * wake + Math.cos(a) * slipSide * 0.46,
-              0.93 + rng() * 0.93,
+              (wet ? 0.38 : 0.78) + rng() * 0.96,
               (rng() - 0.5) * 1.55 - Math.cos(a) * wake + Math.sin(a) * slipSide * 0.46,
             )
           }
@@ -255,8 +348,8 @@ export function effects(scene) {
         tmp.position.copy(q.position).addScaledVector(q.drift, age)
         tmp.updateMatrix()
         vapor.setMatrixAt(drawn, tmp.matrix)
-        const size = (0.49 + Math.pow(f, 0.76) * 5.65) * (0.76 + 0.36 * q.power)
-        const density = q.power * (1 - f) ** 1.3 * (0.18 + 0.45 * clamp(f * 8))
+        const size = (0.49 + Math.pow(f, 0.76) * (wet ? 3.51 : 5.65)) * (0.76 + 0.36 * q.power)
+        const density = q.power * (1 - f) ** 1.24 * (0.22 + 0.5 * clamp(f * 8)) * (wet ? 0.61 : 1)
         plumes.setXYZW(drawn++, size, density, q.rot, f)
       }
       vapor.count = drawn

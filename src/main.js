@@ -3,6 +3,7 @@ import { spawn, step, settle, at, grade, clamp, chase, length, corners } from '.
 import { pipeline, skyURL } from './render.js'
 import { maples, roadURL, stoneURL, cedarURL } from './materials.js'
 import { buildWorld } from './world.js'
+import { overlook, approach } from './camera.js'
 import { skyline } from './car.js'
 import { $, hud, message, time, points } from './hud.js'
 import { sound, effects } from './effects.js'
@@ -26,19 +27,38 @@ async function boot() {
   ])
   sky.colorSpace = leafMap.colorSpace = cedarMap.colorSpace = T.SRGBColorSpace
   leafMap.anisotropy = cedarMap.anisotropy = 4
-  const { scene, camera, draw, resize, reflection, local, attach } = pipeline($('game'), sky)
-  const populate = buildWorld(scene, { leafMap, roadMap, stoneMap, cedarMap }, reflection, sky)
+  const {
+    scene,
+    camera,
+    draw: renderFrame,
+    resize,
+    reflection,
+    local,
+    attach,
+    atmosphere,
+  } = pipeline($('game'), sky)
+  const { populate, lot, course } = buildWorld(
+    scene,
+    { leafMap, roadMap, stoneMap, cedarMap },
+    reflection,
+    sky,
+  )
+  const particles = new T.Group()
   const car = skyline(local),
-    fx = effects(scene),
+    fx = effects(particles),
     audio = sound()
-  scene.add(car.root)
+  scene.add(car.root, car.lamps, particles)
   attach(car.root)
   const ranks = leaderboard()
   let commands = []
   const keys = new Set(),
     views = ['Chase', 'Wide', 'Bumper']
   let p = spawn(),
-    mode = 'ready',
+    mode = 'home',
+    skyMode = 'golden',
+    lights = true,
+    idle = 0,
+    introTime = 0,
     acc = 0,
     prev = 0,
     prompts = true,
@@ -219,15 +239,16 @@ async function boot() {
     audio.stopPreview()
     $('menu').hidden = true
     $('hud').inert = false
+    $('home').inert = false
   }
   function pause() {
-    if (['finish', 'choice', 'impact'].includes(mode)) return
+    if (['finish', 'choice', 'impact', 'intro'].includes(mode)) return
     if (mode === 'pause') {
       mode = pausedMode
       if (mode === 'countdown' || mode === 'rewind') $('transport').hidden = false
       hideMenu()
       prev = performance.now()
-      if (enabled) audio.start()
+      if (enabled && mode !== 'home') audio.start()
     } else {
       clear()
       pausedMode = mode
@@ -235,6 +256,9 @@ async function boot() {
       $('transport').hidden = true
       $('menu').hidden = false
       $('resume').hidden = false
+      $('resume').querySelector('span').textContent = pausedMode === 'home' ? 'Back' : 'Resume'
+      $('restart').hidden = $('toHome').hidden = pausedMode === 'home'
+      $('home').inert = true
       $('menuTitle').textContent = 'Settings'
       document.querySelector('.preferences').classList.remove('done')
       $('viewBoard').firstChild.textContent = 'Global leaderboard '
@@ -263,6 +287,7 @@ async function boot() {
     $('menu').hidden = false
     $('hud').inert = true
     $('resume').hidden = true
+    $('restart').hidden = $('toHome').hidden = false
     $('menuTitle').textContent = assisted ? 'Practice complete' : 'Run complete'
     $('menuTitle').focus({ preventScroll: true })
     $('results').textContent =
@@ -287,7 +312,40 @@ async function boot() {
       ' near misses' +
       (assisted ? '\nUnranked · Rewind used' : '')
   }
-  function restart() {
+  function stage(parked) {
+    lot.visible = parked
+    course.visible = particles.visible = !parked
+    $('home').hidden = !parked
+    $('hud').hidden = parked
+    $('intro').hidden = true
+    atmosphere(skyMode, parked)
+  }
+  function weatherChoice(choice) {
+    const buttons = [...$('weather').children]
+    if (!buttons.some((b) => b.dataset.sky === choice)) return
+    skyMode = choice
+    for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.sky === skyMode))
+    atmosphere(skyMode, true)
+    try {
+      localStorage.setItem('hakone.sky', skyMode)
+    } catch {}
+  }
+  for (const b of $('weather').children)
+    b.onclick = () => {
+      weatherChoice(b.dataset.sky)
+      b.blur()
+    }
+  try {
+    weatherChoice(localStorage.getItem('hakone.sky'))
+  } catch {}
+  stage(true)
+  function ready() {
+    mode = 'ready'
+    $('hud').hidden = false
+    $('intro').hidden = true
+    clear()
+  }
+  function restart(parked = false) {
     audio.reset(false)
     p = spawn()
     clear()
@@ -305,8 +363,21 @@ async function boot() {
     acc = 0
     lastHit = 0
     fx.clear()
-    mode = 'ready'
     hideMenu()
+    stage(parked)
+    if (parked) {
+      mode = 'home'
+      audio.stop()
+      return
+    }
+    introTime = 0
+    if (reducedMotion.matches) ready()
+    else {
+      mode = 'intro'
+      $('intro').style.opacity = 1
+      $('intro').hidden = false
+      $('hud').hidden = true
+    }
   }
   function mute() {
     enabled = !enabled
@@ -318,13 +389,16 @@ async function boot() {
   function cycle() {
     view = (view + 1) % views.length
     $('camera').lastChild.textContent = views[view]
-    if (mode === 'pause' || mode === 'finish') {
-      pose(0)
-      draw(p)
-    }
+    if (mode === 'pause' || mode === 'finish') redraw()
+  }
+  function toggleLights() {
+    lights = !lights
+    $('lights').setAttribute('aria-pressed', String(lights))
+    $('lights').lastChild.textContent = lights ? 'On' : 'Off'
+    if (mode === 'pause') redraw()
   }
   function openBoard() {
-    if (['impact', 'choice', 'rewind', 'countdown'].includes(mode)) return
+    if (['impact', 'choice', 'rewind', 'countdown', 'intro'].includes(mode)) return
     const returnToDrive = mode === 'ready' || mode === 'run'
     audio.stopPreview()
     if (returnToDrive) pause()
@@ -340,7 +414,12 @@ async function boot() {
   $('pause').onclick = pause
   $('audio').onclick = mute
   $('resume').onclick = pause
-  $('restart').onclick = restart
+  $('startRun').onclick = $('restart').onclick = () => restart()
+  $('skip').onclick = ready
+  $('toHome').onclick = () => restart(true)
+  $('homeSettings').onclick = pause
+  $('homeRanks').onclick = openBoard
+  $('lights').onclick = toggleLights
   $('assist').onclick = () => {
     assist = !assist
     $('assist').setAttribute('aria-pressed', String(assist))
@@ -352,15 +431,13 @@ async function boot() {
     $('qualityNote').textContent =
       quality === 'High' ? 'Fine detail, shadows and reflections' : 'Simpler lighting for smoother driving'
     resize(quality)
-    draw(p)
+    redraw()
   }
   $('camera').onclick = cycle
   window.addEventListener('resize', () => {
     resize()
     if (['pause', 'finish', 'choice', 'countdown'].includes(mode)) {
-      pose(0)
-      draw(p)
-      hud(p)
+      redraw()
     }
   })
   window.addEventListener('keydown', (e) => {
@@ -372,6 +449,35 @@ async function boot() {
       return
     }
     if (mode === 'impact') return
+    if (mode === 'intro') {
+      if (e.repeat) return
+      const drive = e.code === 'KeyW' || e.code === 'ArrowUp'
+      if (!drive && !['Enter', 'Space', 'Escape'].includes(e.code)) return
+      e.preventDefault()
+      ready()
+      if (!drive) return
+    }
+    if (mode === 'home') {
+      if (e.repeat || (['Enter', 'Space'].includes(e.code) && e.target.tagName === 'BUTTON')) return
+      if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyW' || e.code === 'ArrowUp') {
+        e.preventDefault()
+        restart()
+        if (e.code === 'KeyW' || e.code === 'ArrowUp') {
+          keys.add(e.code)
+          if (enabled) audio.start()
+        }
+        return
+      }
+      if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+        const buttons = [...$('weather').children]
+        const i = buttons.findIndex((b) => b.dataset.sky === skyMode)
+        weatherChoice(buttons[(i + (e.code === 'ArrowRight' ? 1 : 2)) % 3].dataset.sky)
+      }
+    }
+    if (e.code === 'KeyH' && !e.repeat && mode !== 'finish') {
+      toggleLights()
+      return
+    }
     if (e.code === 'KeyL' && !e.repeat) {
       openBoard()
       return
@@ -387,7 +493,7 @@ async function boot() {
     if (e.code === 'Escape' || e.code === 'KeyP') pause()
     if (e.code === 'KeyM') mute()
     if (e.code === 'KeyC') cycle()
-    if (mode === 'pause' || mode === 'finish') return
+    if (mode === 'pause' || mode === 'finish' || mode === 'home') return
     keys.add(e.code)
     if (enabled) audio.start()
   })
@@ -417,7 +523,7 @@ async function boot() {
         }
   })
   const vec = new T.Vector3()
-  function pose(dt) {
+  function pose(dt, perspective = view) {
     const az = at(p.s, p.offset),
       yaw = az.a + p.dir + p.slide
     car.root.position.set(az.x, az.y + 0.013, az.z)
@@ -427,12 +533,12 @@ async function boot() {
       -yaw,
       Math.atan(grade(p.s)) * Math.sin(yaw - az.a),
     )
-    car.root.visible = view !== 2
-    car.update(p, rig)
+    car.root.visible = perspective !== 2
+    car.update(p, rig, lights)
     const speed = p.speed / 42
     const a = rig.dir,
-      wide = view === 1,
-      hood = view === 2
+      wide = perspective === 1,
+      hood = perspective === 2
     const back = hood ? -0.83 : wide ? 8.38 : 6.34 + speed * 0.72
     const up = hood ? 1.34 : wide ? 4.26 : 2.2 + speed * 0.68
     const side = hood ? 0 : 1.17 * (1 - clamp(p.speed / 16))
@@ -467,6 +573,22 @@ async function boot() {
     camera.fov = (wide ? 58 : 53) + speed * 10 + surge + Math.max(0, 1 - camera.aspect) * 27
     camera.updateProjectionMatrix()
   }
+  // Only advance the idle offset outside the timed run. Rain follows the
+  // same clock as the car when driving, paused or winding backwards.
+  function draw(driver) {
+    renderFrame(driver, idle + driver.elapsed)
+  }
+  function redraw() {
+    if (lot.visible) {
+      overlook(camera, car, reducedMotion.matches ? 0 : idle)
+      car.update(p, rig, lights)
+      draw(p)
+    } else {
+      pose(0)
+      draw(p)
+      hud(p)
+    }
+  }
   function advance(input) {
     if (rewindsLeft === rewindLimit && p.elapsed <= 600) record(commands, input, assist)
     step(p, input, 1 / hz, assist)
@@ -477,7 +599,7 @@ async function boot() {
     if (rewindsLeft > 0) return history.record(p, rig)
   }
   function loop(now) {
-    if (mode === 'ready' && prev && now - prev < 33) {
+    if ((mode === 'ready' || mode === 'home') && prev && now - prev < 33) {
       requestAnimationFrame(loop)
       return
     }
@@ -485,6 +607,34 @@ async function boot() {
     prev = now
     requestAnimationFrame(loop)
     if (mode === 'pause' || mode === 'finish') return
+    if (mode === 'home') {
+      if (document.hidden) return
+      idle += dt
+      redraw()
+      $('loader').hidden = true
+      if (!ranks.open && navigator.getGamepads?.()?.[0]?.buttons[9]?.pressed) restart()
+      return
+    }
+    if (mode === 'intro') {
+      if (document.hidden) return
+      introTime += dt
+      const duration = 3.7
+      if (introTime < duration && !(introTime > 0.22 && controls().gas > 0.1)) {
+        populate(0)
+        // End the exterior sweep behind the car, then cut to the bumper
+        // if selected, avoiding a camera path through the passenger cabin.
+        pose(0, view === 2 ? 0 : view)
+        approach(camera, car, introTime / duration)
+        $('intro').style.opacity = clamp((duration - introTime) / 0.47)
+        fx.update(p, dt)
+        idle += dt
+        draw(p)
+        return
+      }
+      const throttle = ['KeyW', 'ArrowUp'].filter((key) => keys.has(key))
+      ready()
+      for (const key of throttle) keys.add(key)
+    }
     if (mode === 'choice') {
       const pad = navigator.getGamepads?.()?.[0]
       if (pad?.buttons[2]?.pressed) chooseRewind(true)
@@ -538,6 +688,7 @@ async function boot() {
       audio.intermission(true)
       if (phase >= 0.5 || reducedMotion.matches) showBreak()
     }
+    if (mode === 'ready') idle += dt
     draw(p)
     hud(p)
     $('loader').hidden = true
