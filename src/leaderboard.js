@@ -66,7 +66,7 @@ export function leaderboard() {
     $('refreshBoard').disabled = submit.disabled = loading
   }
   async function sync(post = false) {
-    if (loading) return
+    if (loading || (post && (!run || submitted))) return
     if (location.protocol === 'file:') {
       notice = 'Offline edition. Open the online game to compete for global rankings.'
       show(tab)
@@ -141,8 +141,12 @@ export function leaderboard() {
       submitted = false
       run = null
     },
-    finish(commands) {
-      if (location.protocol !== 'file:') run = commands
+    finish(commands, rewound = false) {
+      run = !rewound && location.protocol !== 'file:' ? commands : null
+      if (rewound) {
+        $('viewBoard').firstChild.textContent = 'View rankings · Practice run '
+        return
+      }
       $('viewBoard').firstChild.textContent =
         location.protocol === 'file:'
           ? 'Leaderboard · Online only '

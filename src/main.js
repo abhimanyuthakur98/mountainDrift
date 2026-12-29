@@ -1,5 +1,5 @@
 import { T } from './mesh.js'
-import { spawn, step, settle, at, grade, clamp, chase, length } from './drive.js'
+import { spawn, step, settle, at, grade, clamp, chase, length, corners } from './drive.js'
 import { pipeline, skyURL } from './render.js'
 import { maples, roadURL, stoneURL, cedarURL } from './materials.js'
 import { buildWorld } from './world.js'
@@ -8,6 +8,7 @@ import { $, hud, message, time, points } from './hud.js'
 import { sound, effects } from './effects.js'
 
 import { record, quantize, recover as recoverDriver } from './replay.js'
+import { historyBuffer, hz } from './rewind.js'
 import { leaderboard } from './leaderboard.js'
 async function boot() {
   const loader = new T.TextureLoader()
@@ -37,7 +38,12 @@ async function boot() {
     mode = 'ready',
     acc = 0,
     prev = 0,
-    camDir = 0,
+    prompts = true,
+    assisted = false,
+    pausedMode,
+    loss,
+    phase = 0,
+    rewindTime = 0,
     view = 0,
     assist = true,
     quality = 'High',
@@ -45,6 +51,9 @@ async function boot() {
   let lastHit = 0,
     shake = 0,
     banked = 0
+  const rig = { dir: at(0).a, front: 0, rear: 0 }
+  const history = historyBuffer()
+  history.clear(p, rig)
   const hold = (...k) => (k.some((key) => keys.has(key)) ? 1 : 0)
   function controls() {
     const pad = navigator.getGamepads?.()?.[0]
@@ -60,6 +69,117 @@ async function boot() {
   function clear() {
     keys.clear()
     document.querySelectorAll('[data-code]').forEach((b) => b.classList.remove('active'))
+  }
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+  function promptSetting(value) {
+    prompts = value
+    $('rewindPref').setAttribute('aria-pressed', String(value))
+    $('rewindPref').lastChild.textContent = value ? 'On' : 'Off'
+  }
+  try {
+    promptSetting(localStorage.getItem('hakone.rewind') !== 'off')
+  } catch {}
+  $('rewindPref').onclick = () => {
+    promptSetting(!prompts)
+    try {
+      localStorage.setItem('hakone.rewind', prompts ? 'on' : 'off')
+    } catch {}
+  }
+  function showBreak() {
+    mode = 'choice'
+    acc = 0
+    // A held throttle can carry through the decision. Drop the steering
+    // and handbrake input that caused the crash.
+    const heldGas = ['KeyW', 'ArrowUp'].filter((key) => keys.has(key))
+    clear()
+    for (const key of heldGas) keys.add(key)
+    audio.intermission(true)
+    $('lostPoints').textContent = points(loss.lost)
+    $('lostTime').textContent = loss.duration < 0.05 ? '<0.1 s' : loss.duration.toFixed(1) + ' s'
+    $('lostCombo').textContent = '×' + loss.combo
+    const corner = corners.filter((c) => c.start <= p.s).length
+    $('sectionName').textContent = corner
+      ? 'Bend ' + String(corner).padStart(2, '0') + ' / ' + corners.length
+      : 'Start'
+    $('rewindLabel').textContent =
+      loss.seconds >= 5
+        ? 'Rewind 5 s'
+        : loss.atStart
+          ? 'Rewind to start'
+          : 'Rewind ' + loss.seconds.toFixed(1) + ' s'
+    $('cost').textContent = assisted
+      ? 'Practice run · Rewind as often as you like.'
+      : 'Rewinding switches this run to unranked practice.'
+    if (loss.restored) $('cost').textContent += ' Restores ' + points(loss.restored) + ' active points.'
+    $('broken').showModal()
+  }
+  function chooseRewind(accept) {
+    if (mode !== 'choice') return
+    $('broken').close()
+    message('', 0)
+    if (enabled) audio.start()
+    if (!accept) {
+      audio.intermission(false)
+      mode = 'run'
+      return
+    }
+    // Practice is a property of this attempt, outside the restored state.
+    // Discard the input log permanently so this branch can't be submitted.
+    assisted = true
+    commands = []
+    $('practice').hidden = false
+    mode = 'rewind'
+    acc = phase = shake = 0
+    const duration = history.begin()
+    rewindTime = reducedMotion.matches ? 0.12 : clamp(duration * 0.38, 0.65, 2.1)
+    audio.reset(true)
+    audio.intermission(true)
+    if (enabled) audio.cue('rewind', rewindTime)
+    $('transport').hidden = false
+    $('scrub').hidden = false
+    $('countdown').hidden = true
+  }
+  $('rewind').onclick = () => chooseRewind(true)
+  $('continueRun').onclick = () => chooseRewind(false)
+  $('broken').oncancel = (e) => {
+    e.preventDefault()
+    chooseRewind(false)
+  }
+  function backtrack(dt) {
+    phase += dt
+    const f = clamp(phase / rewindTime)
+    const travelled = history.seek(f * f * (3 - 2 * f), p, rig)
+    $('backTime').textContent = '−' + Math.min(travelled, loss.seconds).toFixed(2) + ' s'
+    $('scrub').querySelector('i').style.width = f * 100 + '%'
+    populate(p.s)
+    pose(0)
+    fx.update(p, 0, true)
+    draw(p)
+    hud(p)
+    if (f === 1) {
+      banked = p.points
+      lastHit = p.hit
+      mode = 'countdown'
+      phase = 0
+      $('scrub').hidden = true
+      $('countdown').hidden = false
+      $('count').textContent = ''
+      countdown(0)
+    }
+  }
+  function countdown(dt) {
+    phase += dt
+    const count = 3 - Math.floor(phase / 0.7)
+    if (count <= 0) {
+      $('transport').hidden = true
+      mode = p.elapsed ? 'run' : 'ready'
+      audio.intermission(false)
+      if (enabled) audio.cue('go')
+      message(p.bank ? '+' + points(p.bank) + ' restored   ×' + p.combo : 'Go!', 0.85)
+    } else if ($('count').textContent !== String(count)) {
+      $('count').textContent = count
+      if (enabled) audio.cue('tick')
+    }
   }
   // On a short screen keep the mixer reachable without scrolling past the driving controls.
   const compact = matchMedia('(max-height: 660px)')
@@ -83,15 +203,18 @@ async function boot() {
     $('hud').inert = false
   }
   function pause() {
-    if (mode === 'finish') return
+    if (['finish', 'choice', 'impact'].includes(mode)) return
     if (mode === 'pause') {
-      mode = p.elapsed ? 'run' : 'ready'
+      mode = pausedMode
+      if (mode === 'countdown' || mode === 'rewind') $('transport').hidden = false
       hideMenu()
       prev = performance.now()
       if (enabled) audio.start()
     } else {
       clear()
+      pausedMode = mode
       mode = 'pause'
+      $('transport').hidden = true
       $('menu').hidden = false
       $('resume').hidden = false
       $('menuTitle').textContent = 'Settings'
@@ -111,16 +234,17 @@ async function boot() {
     clear()
     audio.finish(p)
     document.querySelector('.preferences').classList.add('done')
-    ranks.finish(p.elapsed <= 600 ? commands : null)
+    ranks.finish(!assisted && p.elapsed <= 600 ? commands : null, assisted)
+    const bestKey = assisted ? 'hakonePracticeBest' : 'hakoneBest'
     let best = 0
     try {
-      best = Number(localStorage.getItem('hakoneBest')) || 0
-      localStorage.setItem('hakoneBest', Math.max(best, p.points))
+      best = Number(localStorage.getItem(bestKey)) || 0
+      localStorage.setItem(bestKey, Math.max(best, p.points))
     } catch {}
     $('menu').hidden = false
     $('hud').inert = true
     $('resume').hidden = true
-    $('menuTitle').textContent = 'Run complete'
+    $('menuTitle').textContent = assisted ? 'Practice complete' : 'Run complete'
     $('menuTitle').focus({ preventScroll: true })
     $('results').textContent =
       points(p.points) +
@@ -134,7 +258,15 @@ async function boot() {
       p.bestCombo +
       ' top multiplier    ' +
       p.contacts +
-      ' rail contacts'
+      ' rail contacts' +
+      '\n' +
+      p.bestStreak.toFixed(1) +
+      ' s best streak  ·  ' +
+      p.perfects +
+      ' perfect switches  ·  ' +
+      p.nearMisses +
+      ' near misses' +
+      (assisted ? '\nUnranked · Rewind used' : '')
   }
   function reset(recover) {
     if (recover && mode !== 'run') return
@@ -142,16 +274,21 @@ async function boot() {
     audio.reset(recover)
     p = recover ? recoverDriver(old) : spawn()
     if (recover) {
-      if (p.elapsed <= 600) commands.push([0])
+      if (!assisted && p.elapsed <= 600) commands.push([0])
       message('Recovered  +2 s')
     } else {
       clear()
       commands = []
+      assisted = false
+      $('practice').hidden = true
+      $('transport').hidden = true
       ranks.reset()
       message('', 0)
     }
     banked = p.points
-    camDir = at(p.s).a
+    rig.dir = at(p.s).a
+    rig.front = rig.rear = 0
+    history.clear(p, rig)
     shake = 0
     acc = 0
     lastHit = 0
@@ -175,6 +312,7 @@ async function boot() {
     }
   }
   function openBoard() {
+    if (['impact', 'choice', 'rewind', 'countdown'].includes(mode)) return
     const returnToDrive = mode === 'ready' || mode === 'run'
     audio.stopPreview()
     if (returnToDrive) pause()
@@ -207,13 +345,21 @@ async function boot() {
   $('camera').onclick = cycle
   window.addEventListener('resize', () => {
     resize()
-    if (mode === 'pause' || mode === 'finish') {
+    if (['pause', 'finish', 'choice', 'countdown'].includes(mode)) {
       pose(0)
       draw(p)
+      hud(p)
     }
   })
   window.addEventListener('keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey || ranks.open) return
+    if (mode === 'choice') {
+      if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.add(e.code)
+      if (e.code === 'Space') e.preventDefault()
+      if (e.code === 'KeyQ' && !e.repeat) chooseRewind(true)
+      return
+    }
+    if (mode === 'impact') return
     if (e.code === 'KeyL' && !e.repeat) {
       openBoard()
       return
@@ -237,11 +383,11 @@ async function boot() {
   window.addEventListener('keyup', (e) => keys.delete(e.code))
   window.addEventListener('blur', () => {
     clear()
-    if (mode === 'run') pause()
+    if (['run', 'rewind', 'countdown'].includes(mode)) pause()
   })
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) audio.stopPreview()
-    if (document.hidden && mode === 'run') pause()
+    if (document.hidden && ['run', 'rewind', 'countdown'].includes(mode)) pause()
   })
   document.querySelectorAll('[data-code]').forEach((b) => {
     b.onpointerdown = (e) => {
@@ -271,10 +417,9 @@ async function boot() {
       Math.atan(grade(p.s)) * Math.sin(yaw - az.a),
     )
     car.root.visible = view !== 2
-    car.update(p, dt)
+    car.update(p, rig)
     const speed = p.speed / 42
-    camDir = chase(camDir, az.a + p.dir * 0.82 + p.slide * 0.175, 7.1, dt)
-    const a = camDir,
+    const a = rig.dir,
       wide = view === 1,
       hood = view === 2
     const back = hood ? -0.83 : wide ? 8.38 : 6.34 + speed * 0.72
@@ -307,8 +452,18 @@ async function boot() {
       ),
     )
     camera.rotateZ(-p.roll * 0.32 + shake * (Math.random() - 0.5) * 0.053)
-    camera.fov = (wide ? 58 : 53) + speed * 8 + Math.max(0, 1 - camera.aspect) * 27
+    const surge = reducedMotion.matches ? 0 : clamp((p.speed - 16) / 22) * clamp(p.accel / 7) * 1.7
+    camera.fov = (wide ? 58 : 53) + speed * 10 + surge + Math.max(0, 1 - camera.aspect) * 27
     camera.updateProjectionMatrix()
+  }
+  function advance(input) {
+    if (!assisted && p.elapsed <= 600) record(commands, input, assist)
+    step(p, input, 1 / hz, assist)
+    const turn = at(p.s).a + p.dir * 0.82 + p.slide * 0.175
+    rig.dir = chase(rig.dir, turn, 7.1, 1 / hz)
+    rig.front -= (p.speed * 2.92) / hz
+    rig.rear -= (p.speed * 2.92 * (1 + p.wheelSlip)) / hz
+    return history.record(p, rig)
   }
   function loop(now) {
     if (mode === 'ready' && prev && now - prev < 33) {
@@ -317,23 +472,38 @@ async function boot() {
     }
     const dt = prev ? Math.min(0.1, Math.max((now - prev) / 1000, 0)) : 0
     prev = now
-    if (mode === 'pause' || mode === 'finish') {
-      requestAnimationFrame(loop)
+    requestAnimationFrame(loop)
+    if (mode === 'pause' || mode === 'finish') return
+    if (mode === 'choice') {
+      const pad = navigator.getGamepads?.()?.[0]
+      if (pad?.buttons[2]?.pressed) chooseRewind(true)
+      else if (pad?.buttons[1]?.pressed) chooseRewind(false)
       return
     }
+    if (mode === 'rewind') return backtrack(dt)
+    if (mode === 'countdown') return countdown(dt)
     const input = quantize(controls())
     if (mode === 'ready' && input.gas > 0.02) {
       mode = 'run'
       if (enabled) audio.start()
     }
-    if (mode === 'run') {
-      acc += dt
-      while (acc >= 1 / 120) {
-        if (p.elapsed <= 600) record(commands, input, assist)
-        step(p, input, 1 / 120, assist)
-        acc -= 1 / 120
+    const oldBonus = p.bonusUntil
+    const slow = mode === 'impact'
+    const delta = slow ? dt * 0.22 : dt
+    if (mode === 'run' || slow) {
+      if (slow) phase += dt
+      acc += delta
+      while (acc >= 1 / hz) {
+        const broken = advance(input)
+        acc -= 1 / hz
         if (p.s >= length) {
           finish()
+          break
+        }
+        if (prompts && broken && !slow) {
+          mode = 'impact'
+          phase = acc = 0
+          loss = broken
           break
         }
       }
@@ -349,13 +519,17 @@ async function boot() {
       }
     }
     populate(p.s)
-    pose(dt)
-    fx.update(p, dt)
-    audio.update(p, enabled && mode === 'run')
+    pose(delta)
+    if (enabled && p.bonusUntil > oldBonus) audio.cue('bonus', 0.15)
+    fx.update(p, delta)
+    audio.update(p, enabled && (mode === 'run' || mode === 'impact'))
+    if (mode === 'impact') {
+      audio.intermission(true)
+      if (phase >= 0.5 || reducedMotion.matches) showBreak()
+    }
     draw(p)
     hud(p)
     $('loader').hidden = true
-    requestAnimationFrame(loop)
   }
   requestAnimationFrame(loop)
 }

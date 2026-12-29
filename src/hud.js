@@ -1,4 +1,4 @@
-import { at, length, clamp, corners } from './drive.js'
+import { at, length, clamp, corners, rating, bonuses } from './drive.js'
 export const $ = (id) => document.getElementById(id)
 const dial = $('dial').getContext('2d'),
   map = $('map').getContext('2d')
@@ -180,11 +180,33 @@ export function hud(p) {
       Math.ceil(approaching.start - p.s) +
       ' m'
   } else warn.style.opacity = 0
-  $('angle').textContent = p.angle > 9 ? Math.round(p.angle) + '°  SLIDE' : 'HOLD THE LINK'
   $('impact').style.opacity = p.hit * 0.74
-  combo.firstElementChild.textContent = (p.link > 0 ? 'LINK  ' : '') + '+' + points(p.bank)
-  combo.children[1].textContent = '×' + p.combo
-  combo.children[2].firstElementChild.style.width = clamp(p.grace / 1.7) * 100 + '%'
+  if (p.bank) {
+    const grade = rating(p)
+    if (combo.dataset.grade !== grade) {
+      combo.dataset.grade = grade
+      $('rating').textContent = grade
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+        $('rating').animate([{ transform: 'scale(1.32)' }, { transform: 'scale(1)' }], {
+          duration: 230,
+          easing: 'ease-out',
+        })
+    }
+    $('unbanked').textContent = '+' + points(p.bank)
+    $('multiplier').textContent = '×' + p.combo
+    $('grace').style.width = clamp(p.grace / 1.7) * 100 + '%'
+    $('angle').textContent =
+      (p.angle > 9 ? Math.round(p.angle) + '° SLIDE' : 'HOLD THE LINK') +
+      '  /  ' +
+      p.streak.toFixed(1) +
+      ' S'
+    $('bonus').textContent =
+      p.bonusUntil > p.elapsed
+        ? (p.bonus === 'near' ? 'Near miss' : 'Perfect switch') + '  +' + bonuses[p.bonus]
+        : p.link > 0
+          ? 'Linked'
+          : ''
+  } else combo.dataset.grade = ''
   $('hints').style.opacity = p.elapsed > 2.1 || p.bank > 0 ? 0 : 1
   $('message').style.opacity = performance.now() < until ? 1 : 0
 }

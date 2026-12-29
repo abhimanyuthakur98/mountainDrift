@@ -176,23 +176,22 @@ async function test() {
       for (let j = 0; j < 12 && model.s < length; j++)
         step(model, { steer, gas: +!brake, brake: +brake, hand: i >= 22 && i < 26 }, 1 / 120, true)
     }
-    for (let i = 0; i < commands.length; i += 64) {
-      await page.evaluate(
-        (chunk) => {
-          for (const [steer, brake] of chunk) {
-            for (const [code, state] of [
-              ['KeyW', !brake],
-              ['KeyS', brake],
-              ['KeyA', steer < 0],
-              ['KeyD', steer > 0],
-            ]) {
-              window.dispatchEvent(new KeyboardEvent(state ? 'keydown' : 'keyup', { code }))
-            }
-            tick(1)
+    const drive = (chunk) =>
+      page.evaluate((chunk) => {
+        for (const [steer, brake] of chunk) {
+          for (const [code, state] of [
+            ['KeyW', !brake],
+            ['KeyS', brake],
+            ['KeyA', steer < 0],
+            ['KeyD', steer > 0],
+          ]) {
+            window.dispatchEvent(new KeyboardEvent(state ? 'keydown' : 'keyup', { code }))
           }
-        },
-        commands.slice(i, i + 64),
-      )
+          tick(1)
+        }
+      }, chunk)
+    for (let i = 0; i < commands.length; i += 64) {
+      await drive(commands.slice(i, i + 64))
       if (i % 320 === 0) {
         console.log('km left', await read('distance'))
         await shot('course-' + i)
@@ -210,6 +209,94 @@ async function test() {
     await tick(2)
     assert.equal(await read('distance'), '3.55')
     assert.equal(await read('score'), '0')
+    // Deliberately hit the rail on the approach to bend two.
+    const opening = async () => {
+      await k.down('w')
+      await tick(22)
+      await k.down('d')
+      await k.down('Space')
+      await tick(4)
+      await k.up('Space')
+      await k.up('d')
+    }
+    await k.press('m')
+    await opening()
+    await drive(commands.slice(0, 33))
+    await k.up('d')
+    await k.down('w')
+    await k.down('a')
+    await k.down('Space')
+    await tick(31)
+    await k.up('a')
+    await k.up('Space')
+    await k.up('w')
+    assert.equal(await page.locator('#broken').isVisible(), true)
+    assert.match(await read('rewindLabel'), /5 S/i)
+    assert.equal(await read('lostPoints'), '3,190')
+    assert.match(await read('cost'), /276 active points/)
+    const frozen = await read('time')
+    await tick(3)
+    assert.equal(await read('time'), frozen)
+    await page.waitForTimeout(250)
+    await shot('broken')
+    await k.press('q')
+    await tick(10)
+    assert((await read('time')) < frozen)
+    await shot('reverse')
+    await tick(10)
+    assert.equal(await read('time'), '00:02.891')
+    assert.equal(await read('unbanked'), '+276')
+    assert.equal(await read('count'), '3')
+    await shot('countdown')
+    await tick(15)
+    assert.equal(await read('count'), '1')
+    assert.equal(await read('time'), '00:02.891')
+    await k.down('w')
+    await tick(10)
+    assert.equal(await page.locator('#transport').isVisible(), false)
+    assert.equal(await page.locator('#practice').isVisible(), true)
+    await k.up('w')
+    await k.press('Escape')
+    await click('restart')
+    assert.equal(await page.locator('#practice').isVisible(), false)
+    // Early incidents have less history available. Continuing keeps the clock and rank eligibility.
+    const earlyCrash = async () => {
+      await k.down('w')
+      await tick(22)
+      await k.down('a')
+      await k.down('Space')
+      await tick(21)
+      await k.up('a')
+      await k.up('Space')
+      await k.up('w')
+      assert.match(await read('rewindLabel'), /TO START/i)
+    }
+    await earlyCrash()
+    await click('continueRun')
+    const continued = await read('time')
+    await tick(2)
+    assert((await read('time')) > continued)
+    assert.equal(await page.locator('#practice').isVisible(), false)
+    await k.press('Escape')
+    await click('restart')
+    await earlyCrash()
+    await click('rewind')
+    await tick(38)
+    assert.equal(await read('time'), '00:00.000')
+    assert.equal(await page.locator('#transport').isVisible(), false)
+    await opening()
+    for (let i = 0; i < commands.length; i += 64) await drive(commands.slice(i, i + 64))
+    await k.up('w')
+    await tick(3)
+    assert.match(await read('results'), /unranked/i)
+    assert.match(await read('viewBoard'), /practice/i)
+    await click('viewBoard')
+    assert.equal(await page.locator('#postRun').isVisible(), false)
+    await click('closeBoard')
+    await click('restart')
+    await k.press('m')
+    await tick(2)
+    console.log('Rewind passed: impact, rewind, clock, countdown, continue and unranked finish.')
     // Landscape phones keep the sound mixer on its own page.
     await page.setViewportSize({ width: 844, height: 390 })
     await k.press('Escape')

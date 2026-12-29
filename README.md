@@ -21,6 +21,8 @@ Hold **W**. At roughly 65 km/h, press **D** and **Space** together for about 0.4
 | Steer | A / D or ← / → | Touch arrows or left stick |
 | Handbrake | Space | Drift button or bottom face button |
 | Change view | C | View setting in the pause menu |
+| Rewind after losing a streak | Q | Rewind button or left gamepad face button |
+| Continue after a crash | Enter / Esc | Continue run or right gamepad face button |
 | Recover at the same distance | R | Adds two seconds and clears the current chain |
 | Pause or resume | Esc or P | Pause button |
 | Mute or unmute | M | Speaker button |
@@ -28,6 +30,14 @@ Hold **W**. At roughly 65 km/h, press **D** and **Space** together for about 0.4
 | Mix sound | Esc | Pause button, then Sound |
 
 The timer starts with the throttle. Drifts above 9° and 8 m/s score according to speed, angle and multiplier. Each direction change during a chain brings you closer to the next multiplier, capped at ×5. Stay straight for 1.7 seconds to bank the chain. A rail impact clears the unbanked score. Finishing banks any remaining points. The browser remembers the best score when local storage is available.
+
+### Drift feedback and rewind
+
+The HUD grades active chains from **Good** through **Great**, **Insane**, **Legendary** and **Godlike** based on sliding time and multiplier. Get within 18 cm of the rail during a drift at 12 m/s or faster and clear it by half a metre for **+150** once per chain. Switch direction through neutral in 0.38 s or less after at least 0.3 s on one side at a switch speed of at least 13 m/s for **+250**. Perfect switches have a one-second cooldown. Both bonuses stay at risk until banked and use the same scoring code on the server.
+
+A collision that loses at least one whole point slows the car briefly and shows the lost points, drift duration and multiplier. **Continue run** keeps leaderboard eligibility. **Rewind** is free and switches this attempt to unranked practice, with a separate local best. The game winds back to the state five seconds before impact, including the points and multiplier at that instant. Early crashes go back as far as the start or last recovery. After repeated rewinds the available history may be shorter. The countdown gives you time to set up your next move. Restart to compete again.
+
+Turn off **Rewind prompts** in Settings to drive through all collisions. This preference stays on your device.
 
 The default steering assist helps recover when you let go of the wheel. Disable it in the pause menu for more direct control. Chase, Wide and Bumper views are available. Use Lite graphics for lower resolution and simpler lighting.
 

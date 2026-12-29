@@ -64,9 +64,11 @@ export function effects(scene) {
   vapor.frustumCulled = false
   vapor.renderOrder = 2
   scene.add(vapor)
-  const smoke = Array.from({ length: capacity }, () => ({
+  // Keep particle births through a rewind plus the maximum smoke lifetime.
+  // Only the latest 144 billboards are sent to the GPU.
+  const smoke = Array.from({ length: 640 }, () => ({
     position: new T.Vector3(),
-    age: 3,
+    born: -Infinity,
     drift: new T.Vector3(),
   }))
   const maple = texture(128, 128, (c) => {
@@ -120,27 +122,38 @@ export function effects(scene) {
   const sparks = new T.InstancedMesh(new T.BoxGeometry(0.018, 0.018, 0.16), basic(0xffc837), 32)
   scene.add(sparks)
   sparks.frustumCulled = false
+  const markedAt = new Float64Array(768)
+  const impacts = []
   let cloud = 0,
     spin = 0,
     segments = 0,
     prev = null,
-    t = 0,
-    hit = 0,
-    impact
+    idle = 0,
+    hit = 0
   return {
     clear() {
       track.setDrawRange(0, 0)
       prev = null
       segments = hit = 0
-      impact = null
-      vapor.count = 0
-      spin = 0
-      for (const q of smoke) {
-        q.age = 3
-      }
+      impacts.length = 0
+      sparks.visible = false
+      vapor.count = cloud = spin = 0
     },
-    update(p, dt) {
-      t += dt
+    update(p, dt, reversing = false) {
+      if (!p.elapsed && !reversing) idle += dt
+      const t = idle + p.elapsed
+      if (reversing) {
+        prev = null
+        spin = 0
+        while (cloud && smoke[(cloud - 1) % smoke.length].born > p.elapsed) cloud--
+        while (segments && markedAt[(segments - 1) % 768] > p.elapsed) {
+          const slot = --segments % 768
+          data.array.fill(0, slot * 18, (slot + 1) * 18)
+          data.needsUpdate = true
+        }
+        track.setDrawRange(0, Math.min(768, segments) * 6)
+        while (impacts.length && impacts[impacts.length - 1].born > p.elapsed) impacts.pop()
+      }
       for (let i = 0; i < count; i++) {
         const s = Math.floor((p.s + 90 - i * 0.92) / 100) * 100 + i * 0.92
         const y = (8.7 + i * 2.525 - t * (0.91 + Math.sin(i) * 0.27)) % 8.3
@@ -152,14 +165,15 @@ export function effects(scene) {
         leaves.setMatrixAt(i, tmp.matrix)
       }
       leaves.instanceMatrix.needsUpdate = true
-      if (p.hit > hit + 0.03) {
-        impact = at(p.s, 5.32 * Math.sign(p.offset), 0.58)
-        impact.t = 0
+      if (!reversing && p.hit > hit + 0.03) {
+        impacts.push({ ...at(p.s, 5.32 * Math.sign(p.offset), 0.58), born: p.elapsed })
+        if (impacts.length > 14) impacts.shift()
       }
       hit = p.hit
-      sparks.visible = !!impact
-      if (impact) {
-        const f = (impact.t += dt)
+      const impact = impacts[impacts.length - 1]
+      sparks.visible = !!impact && p.elapsed - impact.born <= 0.45
+      if (sparks.visible) {
+        const f = p.elapsed - impact.born
         for (let i = 0; i < 32; i++) {
           const r = i * 1.79
           tmp.position.set(
@@ -173,9 +187,8 @@ export function effects(scene) {
           sparks.setMatrixAt(i, tmp.matrix)
         }
         sparks.instanceMatrix.needsUpdate = true
-        if (f > 0.45) impact = null
       }
-      if (p.skid > 0.21 && p.speed > 4) {
+      if (!reversing && p.skid > 0.21 && p.speed > 4) {
         const ang = p.slide + p.dir
         const sc = Math.sin(ang),
           cc = Math.cos(ang),
@@ -188,6 +201,7 @@ export function effects(scene) {
             pair.push(a)
           }
           if (prev && p.s - prev.s < 4) {
+            markedAt[segments % 768] = p.elapsed
             const n = (segments++ % 768) * 6,
               k = 2 * i
             let j = n
@@ -203,14 +217,14 @@ export function effects(scene) {
         while (spin <= 0) {
           const alpha = clamp(1 + spin / Math.max(dt, 0.0001))
           for (const ix of [0, 2]) {
-            const q = smoke[cloud++ % capacity]
+            const q = smoke[cloud++ % smoke.length]
             const pt = pair[ix],
               last = prev?.[ix] || pt
             const a = pt.a + ang
             const wake = p.speed * 0.07
             const slipSide = ix === 0 ? -1 : 1
             q.power = clamp(0.16 * p.skid + 0.98 * p.heat)
-            q.age = -spin
+            q.born = p.elapsed + spin
             q.rot = rng() * 6.28
             q.lifetime = 1.05 + rng() * 0.62
             q.position.set(
@@ -233,13 +247,12 @@ export function effects(scene) {
         spin = 0
       }
       let drawn = 0
-      for (let i = 0; i < capacity; i++) {
-        const q = smoke[(i + cloud) % capacity]
-        if (q.age >= q.lifetime || !q.lifetime) continue
-        q.age += dt
-        const f = clamp(q.age / q.lifetime)
-        q.position.addScaledVector(q.drift, dt)
-        tmp.position.copy(q.position)
+      for (let i = Math.max(0, cloud - capacity); i < cloud; i++) {
+        const q = smoke[i % smoke.length]
+        const age = p.elapsed - q.born
+        if (age < 0 || age >= q.lifetime) continue
+        const f = clamp(age / q.lifetime)
+        tmp.position.copy(q.position).addScaledVector(q.drift, age)
         tmp.updateMatrix()
         vapor.setMatrixAt(drawn, tmp.matrix)
         const size = (0.49 + Math.pow(f, 0.76) * 5.65) * (0.76 + 0.36 * q.power)
@@ -269,6 +282,7 @@ export function sound() {
     rumble,
     bang,
     cutter,
+    noise,
     shift = 0
   function smooth(node, target, decay = 0.036) {
     node.setTargetAtTime(target, ctx.currentTime, decay)
@@ -299,7 +313,7 @@ export function sound() {
     const data = buf.getChannelData(0)
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
     const source = ctx.createBufferSource()
-    source.buffer = buf
+    source.buffer = noise = buf
     source.loop = true
     source.start()
     drive = amp(master)
@@ -340,6 +354,30 @@ export function sound() {
     },
     stop() {
       if (ctx) ctx.suspend().catch(() => {})
+    },
+    intermission(value) {
+      radio?.intermission(value)
+      if (value && ctx) smooth(master.gain, 0, 0.09)
+    },
+    cue(type, duration = 0.11) {
+      if (!ctx) return
+      const start = ctx.currentTime,
+        end = start + duration
+      const rewind = type === 'rewind'
+      const level = amp(radio.game)
+      const pulse = ctx.createBufferSource()
+      pulse.buffer = noise
+      const band = filter('bandpass', rewind ? 210 : type === 'go' ? 2450 : 1400, rewind ? 1.6 : 16, level)
+      pulse.connect(band)
+      if (type === 'bonus') band.frequency.exponentialRampToValueAtTime(4600, end)
+      if (rewind) {
+        band.frequency.exponentialRampToValueAtTime(2450, start + duration * 0.67)
+        band.frequency.exponentialRampToValueAtTime(300, end)
+      }
+      level.gain.linearRampToValueAtTime(rewind ? 0.34 : 0.8, start + (rewind ? duration * 0.5 : 0.008))
+      level.gain.exponentialRampToValueAtTime(0.001, end)
+      pulse.start(start, 0, duration)
+      pulse.onended = () => level.disconnect()
     },
     stopPreview: controls.stopPreview,
     mute: controls.mute,

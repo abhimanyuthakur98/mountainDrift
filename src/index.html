@@ -28,7 +28,7 @@
       <div id="progress"><div></div><i></i><b></b></div>
     </div>
     <div id="topRight">
-      <div id="drift"><div><i></i><i></i><i></i>DRIFT SCORE</div><strong id="score">0</strong></div>
+      <div id="drift"><div><i></i><i></i><i></i>DRIFT SCORE</div><strong id="score">0</strong><small id="practice" hidden>Practice<span> · Rewind used</span></small></div>
       <button class="icon" id="ranks" title="Global leaderboard (L)" aria-label="Open leaderboard"><svg viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0zM6 5H2q0 7 5 7m11-7h4q0 7-5 7M12 15v5m-4 1h8"/></svg></button>
       <button class="icon" id="audio" aria-label="Mute sound" title="Sound (M)"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path id="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path id="mute" d="M16 9l6 6m0-6-6 6"/></svg></button>
       <button class="icon" id="pause" title="Pause and settings (Esc)" aria-label="Pause and show settings"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg></button>
@@ -38,13 +38,29 @@
   <canvas id="dial" width="602" height="550" aria-label="Speed, gear and engine RPM"></canvas>
   <div id="impact"></div>
   <div id="turn"><svg viewBox="0 0 30 30"><path d="M7 27V12q0-7 7-7h1q7 0 7 7v9m-5-5 5 5 5-5"/></svg><span></span></div>
-  <div id="combo"><span></span><b></b><div><i></i></div><small id="angle"></small></div>
+  <div id="combo"><em id="rating"></em><span id="unbanked"></span><b id="multiplier"></b><div><i id="grace"></i></div><small id="angle"></small><strong id="bonus"></strong></div>
   <div id="hints"><div><kbd>W</kbd>Accelerate</div><div><kbd>A</kbd><kbd>D</kbd>Steer</div><div><kbd>S</kbd>Brake</div><div><kbd>SPACE</kbd>Handbrake</div></div>
   <div id="touch">
     <div><button data-code="KeyA" aria-label="Steer left">◀</button><button data-code="KeyD" aria-label="Steer right">▶</button></div>
     <div><button data-code="Space">DRIFT</button><button data-code="KeyS">BRAKE</button><button data-code="KeyW">GAS</button></div>
   </div>
   <div id="message" role="status"></div>
+</div>
+<dialog id="broken" aria-labelledby="brokenTitle" aria-describedby="cost">
+  <div class="breakNote"><span class="flag"></span> Hakone Pass <span id="sectionName"></span></div>
+  <h2 id="brokenTitle">Streak broken</h2>
+  <div class="lostStats">
+    <div><strong id="lostPoints"></strong><small>Pts lost</small></div>
+    <div><strong id="lostTime"></strong><small>Drifting</small></div>
+    <div><strong id="lostCombo"></strong><small>Multiplier</small></div>
+  </div>
+  <button id="rewind" aria-describedby="cost"><svg viewBox="0 0 32 22" aria-hidden="true"><path d="M16 2v18L3 11zM30 2v18L17 11z" fill="currentColor"/></svg><span id="rewindLabel">Rewind 5 s</span><kbd>Q</kbd></button>
+  <button id="continueRun" autofocus>Continue run <kbd>Enter</kbd></button>
+  <p id="cost">Rewinding switches this run to unranked practice.</p>
+</dialog>
+<div id="transport" hidden>
+  <div id="scrub"><strong>◀◀ &nbsp; Rewinding</strong><span id="backTime"></span><div><i></i></div></div>
+  <div id="countdown" hidden><strong id="count"></strong><span>Get ready</span></div>
 </div>
 <div id="menu" hidden>
   <section class="panel preferences" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
@@ -60,6 +76,7 @@
           <h3>Driving</h3>
           <button title="Helps catch a slide as you release steering" id="assist" aria-pressed="true">Steering assist <b>On</b></button>
           <button id="camera" title="Change camera view">Camera <b>Chase</b></button>
+          <button id="rewindPref" title="Offer a free rewind when you lose a streak" aria-pressed="true">Rewind prompts <b>On</b></button>
         </div>
         <div class="sound" id="mixer">
           <div class="soundTitle"><h3>Audio</h3>
@@ -81,10 +98,11 @@
           <dt>Accelerate</dt><dd>W / ↑</dd><dt>Brake</dt><dd>S / ↓</dd>
           <dt>Steer</dt><dd>A D / ← →</dd><dt>Handbrake</dt><dd>Space</dd>
           <dt>Recover (+2 s)</dt><dd>R</dd><dt>Camera</dt><dd>C</dd>
+          <dt>Rewind after a crash</dt><dd>Q</dd><dt>Continue run</dt><dd>Enter</dd>
           <dt>Leaderboard</dt><dd>L</dd><dt>Mute</dt><dd>M</dd><dt>Pause</dt><dd>Esc</dd>
         </dl>
         <h3>Linking drifts</h3>
-        <p>Tap the handbrake as you turn. Release it and stay on the gas to hold the slide. Lift or countersteer to catch it. Link corners for a multiplier. Contact costs unbanked points.</p>
+        <p>Tap the handbrake as you turn. Release it and stay on the gas to hold the slide. Lift or countersteer to catch it. Link corners for a multiplier. Earn 250 extra points for a quick switch and 150 for a close pass by the rail. Contact costs unbanked points. Rewinding makes the run unranked.</p>
       </div>
     </div>
     <div id="results"></div>

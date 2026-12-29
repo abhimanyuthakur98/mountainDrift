@@ -122,6 +122,7 @@ function makeRadio(ctx, dest, levels) {
     deck = gain(music, 1)
   let muted = false,
     active = false,
+    breakInRun = false,
     ending = false,
     playing = null,
     revision = 0,
@@ -131,7 +132,10 @@ function makeRadio(ctx, dest, levels) {
     target(output, muted ? 0 : levels.master / 100)
     target(game, active ? levels.game / 100 : 0)
     target(voice, (levels.voice / 100) * 1.55)
-    target(music, active ? (levels.music / 100) * 0.48 * (busy && levels.voice ? 0.43 : 1) : 0)
+    target(
+      music,
+      active && !breakInRun ? (levels.music / 100) * 0.48 * (busy && levels.voice ? 0.43 : 1) : 0,
+    )
   }
   const decoded = new Map()
   function load(key) {
@@ -258,7 +262,13 @@ function makeRadio(ctx, dest, levels) {
       }
       apply()
     },
+    intermission(value) {
+      breakInRun = value
+      apply()
+    },
     reset(recovered) {
+      breakInRun = false
+      contacts = null
       run++
       silence()
       if (!recovered) {

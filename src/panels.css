@@ -185,7 +185,7 @@ body:has(#board[open]) #menu,
   letter-spacing: 0.055em;
   font-size: 0.9em;
 }
-#assist b::after {
+:is(#assist, #rewindPref) b::after {
   content: '';
   width: 2.35em;
   height: 1.22em;
@@ -195,7 +195,7 @@ body:has(#board[open]) #menu,
   margin-left: 0.65em;
   transform: skew(-10deg);
 }
-#assist[aria-pressed='true'] b::after {
+:is(#assist, #rewindPref)[aria-pressed='true'] b::after {
   background-color: var(--accent);
   background-position: right 0.16em center;
 }

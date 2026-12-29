@@ -118,6 +118,16 @@ export function spawn(s = 0) {
     driftTime: 0,
     contacts: 0,
     bank: 0,
+    streak: 0,
+    bestStreak: 0,
+    sideTime: 0,
+    nearArmed: false,
+    nearPaid: false,
+    bonus: '',
+    bonusUntil: 0,
+    lastPerfect: -2,
+    nearMisses: 0,
+    perfects: 0,
     chain: 0,
     combo: 1,
     side: 0,
@@ -127,11 +137,32 @@ export function spawn(s = 0) {
   }
 }
 
+function endChain(p) {
+  p.streak = p.sideTime = p.grace = p.bank = p.chain = p.side = p.link = 0
+  p.nearArmed = p.nearPaid = false
+  p.bonusUntil = 0
+  p.combo = 1
+}
+
+export function rating(p) {
+  const level = Math.max(p.combo, 1 + [0.85, 1.8, 3.2, 5.5].filter((t) => p.streak >= t).length)
+  return ['', 'Good', 'Great', 'Insane', 'Legendary', 'Godlike'][level]
+}
+
+export function railGap(p) {
+  return halfWidth - 0.98 - 0.93 * Math.abs(Math.sin(p.dir + p.slide)) - Math.abs(p.offset)
+}
+export const bonuses = { near: 150, perfect: 250 }
+function award(p, type) {
+  p.bank += bonuses[type]
+  p.bonus = type
+  p.bonusUntil = p.elapsed + 1.3
+}
+
 export function settle(p) {
   p.scored = Math.floor(p.bank)
   p.points += p.scored
-  p.grace = p.bank = p.chain = p.side = 0
-  p.combo = 1
+  endChain(p)
 }
 
 // Track coordinates avoid a nearest-segment search at adjacent switchbacks.
@@ -246,8 +277,7 @@ export function step(p, input, dt, assist = true) {
         p.hit = clamp(0.24 + impact * 0.06)
         p.lastHit = 0.54
         p.contacts++
-        p.bank = p.chain = p.side = p.grace = p.link = 0
-        p.combo = 1
+        endChain(p)
       }
     }
   }
@@ -285,14 +315,33 @@ export function step(p, input, dt, assist = true) {
     if (p.side && p.side !== Math.sign(p.slide)) {
       p.link = 1
       p.chain += 1.25
+      // Reward a quick switch after a committed slide, not steering chatter.
+      if (p.sideTime >= 0.3 && p.grace >= 1.32 && v >= 13 && p.elapsed - p.lastPerfect >= 1) {
+        award(p, 'perfect')
+        p.perfects++
+        p.lastPerfect = p.elapsed
+      }
+      p.sideTime = 0
     }
     p.side = Math.sign(p.slide)
     p.grace = 1.7
     p.chain += dt
     p.combo = 1 + Math.min(4, Math.floor(p.chain / 1.6))
     p.driftTime += dt
+    p.streak += dt
+    p.sideTime += dt
+    p.bestStreak = Math.max(p.bestStreak, p.streak)
+    if (!p.nearPaid && v >= 12 && railGap(p) < 0.18) p.nearArmed = true
     p.bestCombo = Math.max(p.bestCombo, p.combo)
     p.bank += p.combo * v * dt * 1.65 * (p.angle - 5)
   } else if (p.grace > 0 && (p.grace -= dt) <= 0) settle(p)
+  // Count the exit, not the approach. Only one near miss per chain.
+  if (p.nearArmed && p.grace <= 1.1) p.nearArmed = false
+  if (p.nearArmed && railGap(p) > 0.5) {
+    p.nearArmed = false
+    p.nearPaid = true
+    p.nearMisses++
+    award(p, 'near')
+  }
   p.elapsed += dt
 }

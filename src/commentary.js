@@ -1,4 +1,4 @@
-import { halfWidth, length } from './drive.js'
+import { railGap, length } from './drive.js'
 
 // Decisions use race time, so pausing the game also pauses the commentary.
 // The caller owns the audio. Returning a cue never alters the car or the replay.
@@ -94,7 +94,7 @@ export function commentary() {
 
     // Match the projected half-width in the guardrail collision test.
     // Wait for the body to move back off the rail before calling a save.
-    const gap = halfWidth - Math.abs(p.offset) - 0.98 - 0.93 * Math.abs(Math.sin(p.dir + p.slide))
+    const gap = railGap(p)
     if (drifting && gap < 0.18 && p.speed > 12 && p.lastHit <= 0) close = true
     const escaped = close && gap > 0.38
     if (escaped) close = false

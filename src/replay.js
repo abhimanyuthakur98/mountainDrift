@@ -6,7 +6,8 @@ export const version = 'hakone-1'
 export const maxTicks = 120 * 600
 export function recover(old) {
   const next = spawn(old.s)
-  for (const k of ['points', 'contacts', 'driftTime', 'bestCombo']) next[k] = old[k]
+  for (const k of ['points', 'contacts', 'driftTime', 'bestCombo', 'bestStreak', 'nearMisses', 'perfects'])
+    next[k] = old[k]
   next.elapsed = old.elapsed + 2
   return next
 }

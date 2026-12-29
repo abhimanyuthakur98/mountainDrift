@@ -336,12 +336,12 @@ export function skyline(probe) {
   return {
     root,
     body,
-    update(p, dt) {
+    update(p, rig) {
       body.rotation.z = p.roll
       body.rotation.x = p.pitch
       for (const t of tires) {
         if (t.front) t.pivot.rotation.y = -p.rack
-        t.tire.rotation.x -= p.speed * dt * 2.92 * (t.front ? 1 : 1 + p.wheelSlip)
+        t.tire.rotation.x = t.front ? rig.front : rig.rear
       }
       lamps(p)
       spill.opacity = 0.046 + 0.26 * p.brake
