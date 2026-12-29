@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto'
+import { guestId } from './auth.js'
+import { validBuild, stock, handling } from '../src/progression.js'
 import { spawn, step, settle, trackFor } from '../src/drive.js'
 import { validName, maxTicks } from '../src/replay.js'
 
@@ -6,12 +7,15 @@ export class InvalidRun extends Error {}
 const reject = (when, message = 'Invalid replay. Please start a new run.') => {
   if (when) throw new InvalidRun(message)
 }
-export function verify({ course, name, token, commands }) {
+export function verify({ course, name, token, commands, car = 'r34', levels = stock }, identity) {
+  reject(!validBuild(car, levels), 'Unknown car or upgrade level.')
+  const setup = handling(car, levels)
   const track = trackFor(course)
   reject(!track, 'Course updated. Reload the game for the latest version.')
   const { length } = track
   reject(!validName(name), 'Use 1–16 letters or numbers, with spaces, periods, _ or -.')
-  reject(typeof token !== 'string' || !/^[a-f0-9]{32}$/.test(token))
+  const id = identity || guestId(token)
+  reject(!id)
   reject(!Array.isArray(commands) || commands.length > maxTicks)
   const p = spawn()
   let ticks = 0
@@ -23,14 +27,15 @@ export function verify({ course, name, token, commands }) {
     const input = { steer: s / 1000, gas: g / 1000, brake: b / 1000, hand: !!(f & 1) }
     for (let i = 0; i < n; i++) {
       reject(p.s >= length)
-      step(p, input, 1 / 120, !!(f & 2), track)
+      step(p, input, 1 / 120, !!(f & 2), track, setup)
     }
     ticks += n
   }
   reject(p.s < length || !Number.isFinite(p.points + p.elapsed + p.bank + p.s), 'This run did not finish.')
   settle(p)
   return {
-    id: createHash('sha256').update(token).digest('hex'),
+    id,
+    car,
     name: name.trim(),
     score: p.points,
     ms: Math.floor(p.elapsed * 1000),

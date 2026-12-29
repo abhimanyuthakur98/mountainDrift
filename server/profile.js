@@ -1,0 +1,62 @@
+import { InvalidRun, verify } from './rankings.js'
+import { fresh, change, reward, stock, validBuild } from '../src/progression.js'
+import { validName } from '../src/replay.js'
+import { guestId, hash, session } from './auth.js'
+
+export async function driver(req, payload) {
+  const signed = await session(req)
+  const id = signed?.id || guestId(payload.token)
+  if (!id) throw new InvalidRun('Open your driver profile to reconnect.')
+  const tag = id.slice(0, 12)
+  if (payload.action !== 'load' && (payload.account || signed) && payload.account !== tag)
+    throw new InvalidRun('Your session changed. Reload before continuing.')
+  return { id, tag, provider: signed?.provider || null }
+}
+
+export function snapshot(profile, owner) {
+  const { recent, ...publicData } = profile
+  return { profile: publicData, tag: owner.tag, provider: owner.provider }
+}
+
+// All numeric progress is server-owned. Only recorded inputs, the requested
+// setup, part number or display name ever cross the boundary from the game.
+export async function apply(store, owner, body) {
+  const { action, course, car = 'r34', levels = stock } = body
+  let receipt, entry
+  if (action === 'run') {
+    entry = verify({ ...body, name: body.name ?? 'Guest' }, owner.id)
+    receipt = hash(JSON.stringify([course, car, levels, body.commands]))
+  }
+  for (let i = 0; i < 5; i++) {
+    const { value, etag } = await store.read()
+    if (action === 'restore' && !value) throw new InvalidRun('No save found. Check the code and try again.')
+    const profile = structuredClone(value || fresh())
+    let earned = 0
+    if (action === 'load' || action === 'restore') return snapshot(profile, owner)
+    if (action === 'run') {
+      if (!validBuild(car, levels) || levels.some((v, j) => v > profile.cars[car].levels[j]))
+        throw new InvalidRun('That build is not unlocked. Refresh your garage.')
+      const recent = profile.recent ?? []
+      if (recent.includes(receipt)) return { ...snapshot(profile, owner), earned, entry }
+      earned = reward(profile, course, levels, entry)
+      profile.recent = [receipt, ...recent.slice(0, 127)]
+    } else if (action === 'name') {
+      if (body.revision !== profile.revision)
+        throw new InvalidRun('Your garage changed. Review your name and try again.')
+      if (body.name !== '' && !validName(body.name))
+        throw new InvalidRun('Choose a driver name with 1–16 characters.')
+      profile.name = body.name.trim()
+    } else if (action === 'create') {
+      if (value) return snapshot(profile, owner)
+    } else {
+      try {
+        change(profile, body)
+      } catch (e) {
+        throw new InvalidRun(e.message)
+      }
+    }
+    profile.revision++
+    if (await store.write(profile, etag)) return { ...snapshot(profile, owner), earned, entry }
+  }
+  throw Error('Concurrent profile writes')
+}

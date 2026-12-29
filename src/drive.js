@@ -1,3 +1,4 @@
+import { baseline } from './progression.js'
 export const clamp = (x, l = 0, h = 1) => Math.max(l, Math.min(h, x))
 export const mix = (a, b, t) => a + (b - a) * t
 export const chase = (a, b, rate, dt) => mix(a, b, 1 - Math.exp(-rate * dt))
@@ -220,7 +221,7 @@ export function settle(p) {
 
 // Track coordinates avoid a nearest-segment search at adjacent switchbacks.
 // dir is momentum angle relative to road, slide is body angle relative to momentum.
-export function step(p, input, dt, assist = true, track = activeTrack) {
+export function step(p, input, dt, assist = true, track = activeTrack, setup = baseline) {
   const { path, grade } = track
   const v = p.speed,
     turn = input.steer,
@@ -230,15 +231,13 @@ export function step(p, input, dt, assist = true, track = activeTrack) {
   const grip = clamp((v - 3) / 10)
   const hand = input.hand
   const reversing = turn * p.steer < 0
-  p.steer = chase(p.steer, turn, reversing ? 13 : turn ? 7.6 : 10, dt)
+  p.steer = chase(p.steer, turn, (reversing ? 13 : turn ? 7.6 : 10) * setup.response, dt)
   p.power = chase(p.power, gas, gas > p.power ? 10 : 16, dt)
   p.brake = brake
 
   // Dynamic bicycle model. Forces are divided by mass, distances are in metres.
   // A positive yaw turns right. slide = heading minus velocity bearing.
-  const a = 1.27,
-    b = 1.39,
-    inertia = 1.19
+  const { front: a, rear: b, inertia } = setup
   const sin = Math.sin(p.slide),
     cos = Math.cos(p.slide)
   const forward = Math.max(5, v * cos),
@@ -257,19 +256,23 @@ export function step(p, input, dt, assist = true, track = activeTrack) {
   p.drift = chase(p.drift, demand, hand ? 20 : demand > p.drift ? 6.6 : 5.2, dt)
   const wheelTarget = hand ? -1 : (0.065 + 0.65 * p.drift) * throttle - brake * 0.17
   p.wheelSlip = chase(p.wheelSlip, wheelTarget, hand ? 26 : 11, dt)
-  const tireLimit = 22.9 + 2.1 * clamp((v - 23) / 10)
+  const tireLimit = (22.9 + 2.1 * clamp((v - 23) / 10)) * setup.grip
   const frontLimit = tireLimit * weight
   const rearLimit = tireLimit * (1 - weight)
-  const drive = throttle * (10.35 - 0.091 * v) * (1 - 0.22 * slideLoad)
-  const rearX = clamp((hand ? -4.75 * cos : drive) - brake * 6.8, -rearLimit, rearLimit * 0.94)
-  const frontX = -Math.min(frontLimit * 0.9, brake * 10.8)
+  const drive = setup.power * throttle * (10.35 - 0.091 * v) * (1 - 0.22 * slideLoad)
+  const rearX = clamp(
+    (hand ? -4.75 * cos : drive) - brake * 6.8 * setup.braking,
+    -rearLimit,
+    rearLimit * 0.94,
+  )
+  const frontX = -Math.min(frontLimit * 0.9, brake * 10.8 * setup.braking)
   const frontCap = Math.sqrt(frontLimit ** 2 - frontX ** 2)
   const combined = Math.sqrt(1 - (rearX / rearLimit) ** 2)
   const spinning = clamp(p.wheelSlip / 0.6) * slideLoad
   const utilization = hand
     ? 0.105
     : combined * (1 - 0.15 * p.drift - 0.52 * spinning * clamp((22 - v) / 5 + 0.17))
-  p.rearGrip = chase(p.rearGrip, utilization, hand ? 32 : 9.3, dt)
+  p.rearGrip = chase(p.rearGrip, utilization, hand ? 32 : 9.3 * setup.release * setup.damping, dt)
   const rearY = rearLimit * p.rearGrip * Math.tanh(19.6 * rearSlip) + (hand ? 4.75 * sin : 0)
 
   // Speed-sensitive steering and self-aligning rack. Driver input requests a
@@ -277,15 +280,15 @@ export function step(p, input, dt, assist = true, track = activeTrack) {
   const lock = clamp(v * 0.095, 0, Math.min(1.25, 0.62 + 10.3 / Math.max(9, v)))
   const alignment = clamp(-p.dir * 2.45 - p.offset * 0.103, -0.74, 0.74)
   const help = assist ? (alignment + 0.42 * v * k) * (1 - 0.83 * Math.abs(p.steer)) * grip : 0
-  const desiredYaw = p.steer * lock + help
+  const desiredYaw = p.steer * lock * setup.steer + help
   const unwind = (assist ? 3.6 : 3.81) - 2.65 * p.drift * p.power
   const counter = turn * p.slide < -0.03 || (hand && turn * p.spin < -0.2)
   const flick = hand ? turn * 1.58 * clamp(1.4 - Math.abs(p.slide) * 1.9) : p.steer * p.drift * 0.65
-  const spinTarget = desiredYaw + flick - (hand ? 3.3 : unwind) * p.slide
+  const spinTarget = desiredYaw + flick * setup.rotation - (hand ? 3.3 : unwind) * p.slide
   const effort = (b * rearY + inertia * (spinTarget - p.spin) * 12.0) / a
   const slipRequest = Math.atanh(clamp(effort / frontCap, -0.993, 0.993)) * 0.091
   const steerTarget = clamp(frontFlow + slipRequest, -1.05, 1.05)
-  p.rack = chase(p.rack, steerTarget, 42, dt)
+  p.rack = chase(p.rack, steerTarget, 42 * setup.response, dt)
   p.frontSlip = p.rack - frontFlow
   p.rearSlip = rearSlip
   const fy = frontCap * Math.tanh(p.frontSlip / 0.091)
@@ -337,8 +340,9 @@ export function step(p, input, dt, assist = true, track = activeTrack) {
   }
   // Independently damped suspension axes keep a little weight on the outside
   // wheels during the transition through neutral steering.
-  p.rollRate += (0.32 * p.lateral - 110 * p.roll - 14.7 * p.rollRate) * dt
-  p.pitchRate += (0.26 * clamp(p.accel, -15, 10) * clamp(v / 2) - 131 * p.pitch - 16 * p.pitchRate) * dt
+  p.rollRate += (0.32 * p.lateral - 110 * p.roll - 14.7 * setup.damping * p.rollRate) * dt
+  p.pitchRate +=
+    (0.26 * clamp(p.accel, -15, 10) * clamp(v / 2) - 131 * p.pitch - 16 * setup.damping * p.pitchRate) * dt
   p.roll += p.rollRate * dt
   p.pitch += p.pitchRate * dt
   p.angle = Math.abs(p.slide) / rad
@@ -352,7 +356,7 @@ export function step(p, input, dt, assist = true, track = activeTrack) {
   if (p.shift === 0) {
     if (revs > 7720 && p.gear < 6) {
       p.gear++
-      p.shift = 0.17
+      p.shift = setup.shift
     } else if (revs < 4080 && p.gear > 1) {
       p.gear--
       p.shift = 0.11

@@ -23,7 +23,9 @@ import { sound, effects } from './effects.js'
 
 import { record, quantize } from './replay.js'
 import { historyBuffer, hz } from './rewind.js'
-import { leaderboard, personalBest, saveBest } from './leaderboard.js'
+import { leaderboard } from './leaderboard.js'
+import { openGarage } from './garage.js'
+import { handling } from './progression.js'
 
 const rewindLimit = 3
 
@@ -72,7 +74,9 @@ async function boot() {
     audio = sound()
   scene.add(car.root, car.lamps, particles)
   attach(car.root)
-  const ranks = leaderboard()
+  let ranks, setup, build
+  const driver = await openGarage(() => selected, swapCar)
+  ranks = leaderboard(driver)
   let commands = []
   const keys = new Set(),
     views = ['Chase', 'Wide', 'Bumper']
@@ -300,8 +304,8 @@ async function boot() {
     audio.finish(p)
     document.querySelector('.preferences').classList.add('done')
     const assisted = rewindsLeft < rewindLimit
-    ranks.finish(!assisted && p.elapsed <= 600 ? commands : null, assisted)
-    const best = saveBest(p, assisted)
+    const best = driver.best(assisted)
+    ranks.finish(!assisted && p.elapsed <= 600 ? commands : null, p, build, assisted)
     $('menu').hidden = false
     $('hud').inert = true
     $('resume').hidden = true
@@ -364,7 +368,8 @@ async function boot() {
   }
   carLabel()
   let swapping = false
-  $('changeCar').onclick = async () => {
+  $('changeCar').onclick = swapCar
+  async function swapCar() {
     if (swapping || mode !== 'home') return
     const next = selected === 'fd' ? 'r34' : 'fd'
     swapping = $('changeCar').disabled = $('startRun').disabled = true
@@ -378,6 +383,8 @@ async function boot() {
       attach(car.root)
       atmosphere(skyMode, true)
       carLabel()
+      driver.draw()
+      ranks.reset()
       try {
         localStorage.setItem('hakone.car', selected)
       } catch {}
@@ -394,7 +401,7 @@ async function boot() {
     $('routeLength').textContent = (length / 1000).toFixed(2) + ' km'
     $('bendCount').textContent = corners.length + ' bends'
     $('descent').textContent = Math.round(-at(length).y) + ' m descent'
-    personalBest()
+    driver.best()
   }
   routeLabel()
   $('brand').onclick = () => {
@@ -414,7 +421,10 @@ async function boot() {
     clear()
   }
   function restart(parked = false) {
-    if (swapping && !parked) return
+    if ((swapping || driver.busy) && !parked) return
+    build = driver.setup()
+    setup = handling(build.car, build.levels)
+    $('earnings').textContent = ''
     $('results').textContent = ''
     audio.reset(false)
     p = spawn()
@@ -651,7 +661,7 @@ async function boot() {
   }
   function redraw() {
     if (lot.visible) {
-      overlook(camera, car, reducedMotion.matches ? 0 : idle)
+      overlook(camera, car, reducedMotion.matches ? 0 : idle, $('tuning').open)
       car.update(p, rig, lights)
       draw(p)
     } else {
@@ -662,7 +672,7 @@ async function boot() {
   }
   function advance(input) {
     if (rewindsLeft === rewindLimit && p.elapsed <= 600) record(commands, input, assist)
-    step(p, input, 1 / hz, assist)
+    step(p, input, 1 / hz, assist, activeTrack, setup)
     const turn = at(p.s).a + p.dir * 0.82 + p.slide * 0.175
     rig.dir = chase(rig.dir, turn, 7.1, 1 / hz)
     rig.front -= (p.speed * 2.92) / hz

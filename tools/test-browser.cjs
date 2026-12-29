@@ -15,6 +15,13 @@ async function test() {
   try {
     const errors = []
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+    // Run the real private save path. Never publish a synthetic driver on a live leaderboard.
+    if (process.env.GAME_URL)
+      await page.route('**/api/leaderboard**', (route) => {
+        if (route.request().method() !== 'POST') return route.continue()
+        errors.push('Unexpected public submission')
+        return route.abort()
+      })
     page.on('pageerror', (err) => errors.push(err.message))
     page.on('console', (msg) => {
       if (msg.type() === 'error') errors.push(msg.text())
@@ -82,6 +89,12 @@ async function test() {
     assert.equal(await page.locator('#nickname').inputValue(), 'Wren')
     await shot('profile')
     await click('closeProfile')
+    await click('garageButton')
+    await tick(2)
+    assert.equal((await read('classLabel')).toLowerCase(), 'stock')
+    assert.equal(await page.locator('#garageParts .part').count(), 5)
+    await shot('garagePanel')
+    await click('closeGarage')
     await click('brand')
     assert.equal(await read('routeLength'), '3.02 KM')
     await click('changeCar')
@@ -313,6 +326,12 @@ async function test() {
     console.log(finish)
     assert.match(finish, /PTS/)
     assert.match(finish, /×5 top multiplier/)
+    await page.waitForFunction(
+      () => document.getElementById('earnings').textContent.includes('Garage saved'),
+      null,
+      { polling: 100, timeout: 25000 },
+    )
+    console.log('Verified private finish:', await read('earnings'))
     await restart()
     await tick(2)
     assert.equal(await read('distance'), '3.55')

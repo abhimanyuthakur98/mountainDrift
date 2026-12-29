@@ -1,0 +1,391 @@
+import { $, points, time } from './hud.js'
+import { activeTrack } from './drive.js'
+import { validName, version } from './replay.js'
+import { parts, prices, fitted, division, fresh, reward, bestKey, change } from './progression.js'
+import { garage as models } from './car.js'
+
+const offline = location.protocol === 'file:'
+const pages = location.hostname === 'abhimanyuthakur98.github.io'
+const base = pages ? 'https://hakone-mountain-drift.vercel.app' : ''
+export const boardURL = base + '/api/leaderboard'
+function read(k) {
+  try {
+    return localStorage.getItem('hakone.' + k)
+  } catch {
+    return null
+  }
+}
+function store(k, v) {
+  try {
+    localStorage.setItem('hakone.' + k, v)
+    return true
+  } catch {
+    return false
+  }
+}
+function newKey() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+    b.toString(16).padStart(2, '0'),
+  ).join('')
+}
+async function send(path, body) {
+  const res = await fetch(base + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(body.action === 'run' ? 20000 : 10000),
+  })
+  const json = await res.json()
+  if (!res.ok) throw Error(json.error || 'Could not sync. Try again.')
+  return json
+}
+
+export async function openGarage(current, swap) {
+  const dialog = $('tuning'),
+    profile = $('profile'),
+    nickname = $('nickname')
+  const local = read('key') || newKey()
+  store('key', local)
+  const token = read('linkedKey') || local
+  let data = fresh(),
+    provider = null,
+    tag = '',
+    methods = {},
+    busy = false,
+    online = false
+  const levels = () => fitted(data, current())
+  const group = () => division(levels())
+  const identity = () => ({ token: provider ? undefined : token, account: tag })
+  const profileCall = (action, fields = {}) => send('/api/profile', { action, ...identity(), ...fields })
+  function applyResult(response) {
+    if (!response.profile || (tag && tag !== response.tag) || response.profile.revision < data.revision)
+      return
+    tag = response.tag
+    provider = response.provider
+    methods = response.providers || methods
+    data = response.profile
+    if (!provider && token === local && !data.revision && validName(read('autoName')))
+      data.name = read('autoName')
+    online = true
+    draw()
+  }
+  function best(practice = false) {
+    const key = bestKey(activeTrack.id, levels())
+    const saved = data.best[key] || {}
+    let score = saved.score || 0,
+      ms = saved.ms || 0
+    if (!provider && token === local && group() === 'stock' && !practice) {
+      const old = (activeTrack.id === version ? 'hakone' : activeTrack.id) + 'Best'
+      try {
+        score = Math.max(score, Number(localStorage.getItem(old)) || 0)
+        ms = Math.min(ms || Infinity, Number(localStorage.getItem(old + 'Time')) || Infinity)
+        if (!Number.isFinite(ms)) ms = 0
+      } catch {}
+    }
+    if (practice) return Number(read('practice.' + tag + key)) || 0
+    $('personalBest').hidden = !ms && !score
+    $('personalBest').textContent =
+      group() + ' best  ' + points(score) + ' pts' + (ms ? '  /  ' + time((ms + 0.01) / 1000) : '')
+    return score
+  }
+  function draw() {
+    const id = current(),
+      spec = models[id],
+      car = data.cars[id]
+    const label =
+      provider === 'google'
+        ? 'Google'
+        : provider === 'apple'
+          ? 'Apple'
+          : token === local
+            ? ''
+            : 'Linked driver'
+    $('profileLabel').textContent = data.name || label || 'Enter driver name'
+    $('profileButton').title = 'Driver profile · ' + (data.name ? 'Auto-post on' : 'Private')
+    $('wallet').textContent = $('balance').textContent = points(data.credits) + ' CR'
+    $('buildTag').textContent = group()
+    $('garageModel').textContent = spec.name + ' ' + spec.badge
+    $('traits').textContent =
+      id === 'fd' ? 'Light chassis · Quick to rotate' : 'Strong acceleration · Stable at speed'
+    $('garageMeta').textContent =
+      data.finishes +
+      ' finishes · ' +
+      (offline ? 'Device save' : online ? 'Cloud save' : 'Sync unavailable')
+    $('loadout').disabled = busy || !car.levels.some(Boolean)
+    $('loadout').textContent = group() === 'stock' ? 'Fit upgrades' : 'Return to stock'
+    $('classLabel').textContent = group()
+    $('garageNext').disabled = busy
+    $('garageParts').replaceChildren(
+      ...parts.map(([name, hint, gain], i) => {
+        const level = car.levels[i],
+          price = prices[level]
+        const row = document.createElement('div')
+        row.className = 'part'
+        row.innerHTML =
+          '<div><strong></strong><span class="pips"></span><small></small></div><button></button>'
+        row.querySelector('strong').textContent = name
+        row.querySelector('small').textContent = price ? gain + ' · ' + hint : hint + ' · Fully upgraded'
+        for (let j = 0; j < prices.length; j++) {
+          const bar = document.createElement('i')
+          if (j < level) bar.className = 'owned'
+          row.querySelector('.pips').append(bar)
+        }
+        const b = row.querySelector('button')
+        b.dataset.part = i
+        b.textContent = price ? points(price) + ' CR' : 'Max'
+        b.setAttribute(
+          'aria-label',
+          name + ' level ' + level + (price ? ', upgrade for ' + price + ' credits' : ', maximum'),
+        )
+        b.disabled = busy || !price || price > data.credits || (!offline && !online)
+        b.onclick = () =>
+          mutate(
+            'buy',
+            { car: id, part: i, revision: data.revision },
+            name + ' upgraded to level ' + (level + 1),
+          )
+        return row
+      }),
+    )
+    $('syncLabel').textContent = offline
+      ? 'Device save'
+      : !online
+        ? 'Sync unavailable'
+        : label
+          ? label + ' · Connected'
+          : 'Cloud save · Guest'
+    $('social').hidden = offline || !!provider || pages
+    $('switchSite').hidden = !pages
+    $('deviceLink').hidden = offline || !!provider
+    $('logout').hidden = !(provider || token !== local)
+    $('logout').textContent = provider ? 'Sign out' : 'Return to this device’s driver'
+    for (const p of ['google', 'apple']) {
+      $(p).disabled = !methods[p] || busy
+      $(p).title = methods[p] ? 'Continue with ' + p : 'Provider registration pending'
+    }
+    $('pending').hidden = !!(methods.google && methods.apple)
+    $('syncRetry').hidden = offline || online
+    for (const id of ['saveName', 'guest', 'restoreSave', 'showCode']) $(id).disabled = busy
+    best()
+  }
+  async function refresh() {
+    if (offline) return
+    try {
+      const result = await profileCall('load')
+      if (tag && tag !== result.tag) {
+        if (!$('home').hidden) location.reload()
+        return
+      }
+      applyResult(result)
+      // Migrate an existing opt-in only on this browser's own guest profile.
+      if (!provider && token === local && !data.revision && data.name) {
+        applyResult(await profileCall('name', { name: data.name, revision: data.revision }))
+      }
+    } catch {
+      online = false
+      draw()
+    }
+  }
+  async function mutate(action, fields, success) {
+    if (busy) return
+    const editing = action === 'name',
+      notice = $(editing ? 'profileStatus' : 'garageNotice')
+    busy = true
+    draw()
+    notice.textContent = offline ? 'Saving…' : 'Syncing…'
+    try {
+      if (offline) {
+        const next = structuredClone(data)
+        if (editing) next.name = fields.name
+        else change(next, { action, ...fields })
+        next.revision++
+        if (!store('offline', JSON.stringify(next))) throw Error('Allow browser storage to save changes.')
+        data = next
+      } else applyResult(await profileCall(action, { revision: data.revision, ...fields }))
+      if (editing) {
+        if (!provider && token === local) store('autoName', fields.name)
+        profile.close()
+      }
+      notice.textContent = success
+    } catch (e) {
+      notice.textContent = e.message
+      if (!offline) await refresh()
+    } finally {
+      busy = false
+      draw()
+    }
+  }
+  $('loadout').onclick = () =>
+    mutate(
+      'equip',
+      { car: current(), enabled: !data.cars[current()].enabled, revision: data.revision },
+      group() === 'stock' ? 'Upgrades fitted' : 'Stock setup restored. Your parts are saved.',
+    )
+  $('garageButton').onclick = () => {
+    $('garageNotice').textContent = ''
+    dialog.showModal()
+    dialog.scrollTop = 0
+    draw()
+    if (!offline) refresh()
+  }
+  $('closeGarage').onclick = () => dialog.close()
+  $('garageNext').onclick = async () => {
+    busy = true
+    draw()
+    $('garageNotice').textContent = 'Loading car…'
+    const before = current()
+    try {
+      await swap()
+    } finally {
+      busy = false
+      draw()
+      $('garageNotice').textContent = current() === before ? 'Could not load car. Try again.' : ''
+    }
+  }
+  const userMessage = (msg) => ($('profileStatus').textContent = msg)
+  function openProfile() {
+    nickname.value = data.name || ''
+    nickname.setCustomValidity('')
+    userMessage(!offline && !online ? 'Unable to reach cloud saves.' : '')
+    profile.showModal()
+    profile.scrollTop = 0
+    nickname.select()
+  }
+  $('profileButton').onclick = openProfile
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !busy && !profile.open && !$('home').hidden) refresh()
+  })
+  $('closeProfile').onclick = () => profile.close()
+  profile.onclose = () => {
+    $('deviceLink').open = false
+    $('driverCode').value = $('restoreCode').value = ''
+    $('driverCode').hidden = true
+    $('copyCode').hidden = true
+  }
+  $('syncRetry').onclick = async () => {
+    await refresh()
+    userMessage(online ? 'Garage synced.' : 'Unable to reach the save service.')
+  }
+  nickname.oninput = () => nickname.setCustomValidity('')
+  $('guest').onclick = () => mutate('name', { name: '' }, '')
+  $('nameForm').onsubmit = (e) => {
+    e.preventDefault()
+    if (!validName(nickname.value)) {
+      nickname.setCustomValidity(
+        'Start with a letter or number. Use up to 16 letters, numbers, spaces, periods, underscores or hyphens.',
+      )
+      nickname.reportValidity()
+      return
+    }
+    mutate('name', { name: nickname.value.trim() }, '')
+  }
+  $('showCode').onclick = async () => {
+    try {
+      const result = await profileCall('create')
+      if (!profile.open || result.provider) return
+      applyResult(result)
+      $('driverCode').hidden = false
+      $('copyCode').hidden = false
+      $('driverCode').value = token.match(/.{4}/g).join('-')
+      $('driverCode').select()
+    } catch (e) {
+      userMessage(e.message)
+    }
+  }
+  $('copyCode').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($('driverCode').value)
+      userMessage('Private code copied. Keep it somewhere safe.')
+    } catch {
+      $('driverCode').select()
+      userMessage('Copy the selected driver code.')
+    }
+  }
+  $('restoreSave').onclick = async () => {
+    const key = $('restoreCode').value.trim().toLowerCase().replace(/[\s-]/g, '')
+    if (!/^[0-9a-f]{32}$/.test(key)) return userMessage('Enter the complete driver code.')
+    try {
+      const saved = await send('/api/profile', { action: 'restore', token: key })
+      if (!profile.open || saved.provider) return
+      if (!store('linkedKey', key === local ? '' : key)) throw Error('Enable browser storage first.')
+      location.reload()
+    } catch (e) {
+      userMessage(e.message)
+    }
+  }
+  for (const method of ['google', 'apple', 'logout'])
+    $(method).onclick = async () => {
+      if (method === 'logout' && !provider) {
+        store('linkedKey', '')
+        location.reload()
+        return
+      }
+      try {
+        const result = await send('/api/auth', { provider: method, token })
+        if (result.url) location.assign(result.url)
+        else location.reload()
+      } catch (e) {
+        userMessage(e.message)
+      }
+    }
+  if (offline) {
+    try {
+      data = JSON.parse(read('offline')) || fresh()
+    } catch {}
+    $('profileInfo').textContent =
+      'This offline edition saves progress in your browser. Open the online game to sync across devices.'
+  } else {
+    await refresh()
+    const login = new URLSearchParams(location.search).get('login')
+    if (login) {
+      history.replaceState(null, '', location.pathname)
+      openProfile()
+      userMessage(provider ? 'Signed in. Your garage is ready.' : 'Sign-in did not finish. Try again.')
+    }
+  }
+  draw()
+  return {
+    draw,
+    best,
+    identity,
+    group,
+    get name() {
+      return data.name
+    },
+    get tag() {
+      return tag
+    },
+    get open() {
+      return dialog.open || profile.open
+    },
+    get busy() {
+      return busy
+    },
+    setup() {
+      return { car: current(), levels: [...levels()] }
+    },
+    async saveRun(p, body, practice) {
+      if (practice) {
+        store('practice.' + tag + bestKey(activeTrack.id, levels()), Math.max(p.points, best(true)))
+        return
+      }
+      if (!body) return
+      if (offline) {
+        const next = structuredClone(data)
+        const earned = reward(next, body.course, body.levels, {
+          score: p.points,
+          ms: Math.floor(p.elapsed * 1000),
+        })
+        if (!store('offline', JSON.stringify(next))) throw Error('Storage unavailable')
+        data = next
+        draw()
+        return earned
+      }
+      const result = await profileCall('run', body)
+      applyResult(result)
+      return result.earned
+    },
+    applyResult,
+  }
+}

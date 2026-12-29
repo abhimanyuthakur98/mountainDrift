@@ -4,7 +4,19 @@ const { chromium } = require('playwright')
 const assert = require('node:assert/strict')
 const path = require('node:path')
 async function test() {
-  const { verify, rank } = await import('../server/rankings.js')
+  const { rank, InvalidRun } = await import('../server/rankings.js')
+  const { apply, driver } = await import('../server/profile.js')
+  const saves = new Map()
+  const saveStore = (id) => ({
+    async read() {
+      return { value: saves.get(id), etag: saves.get(id)?.revision }
+    },
+    async write(next, etag) {
+      if (saves.get(id)?.revision !== etag) return false
+      saves.set(id, next)
+      return true
+    },
+  })
   const boards = new Map(),
     posts = [],
     errors = []
@@ -15,13 +27,13 @@ async function test() {
   try {
     const page = await chrome.newPage({ viewport: { width: 640, height: 360 }, reducedMotion: 'reduce' })
     page.on('pageerror', (e) => errors.push(e.message))
-    await page.route('**/*', async (route) => {
+    const intercept = async (route) => {
       const request = route.request()
       const url = new URL(request.url())
       if (url.origin !== 'https://drift.test') return route.abort()
       if (url.pathname === '/')
         return route.fulfill({ path: path.resolve('index.html'), contentType: 'text/html' })
-      if (url.pathname !== '/api/leaderboard') return route.abort()
+      if (!['/api/leaderboard', '/api/profile'].includes(url.pathname)) return route.abort()
       const payload = request.method() === 'POST' ? request.postDataJSON() : null
       const id = payload?.course || url.searchParams.get('course')
       const store = {
@@ -34,14 +46,25 @@ async function test() {
         },
       }
       try {
-        if (payload) posts.push(payload)
-        const json = await rank(store, payload ? verify(payload) : undefined)
-        await route.fulfill({ json })
+        let saved = {},
+          entry
+        if (payload) {
+          const isRank = url.pathname === '/api/leaderboard'
+          if (isRank) posts.push(payload)
+          const body = isRank ? { ...payload, action: 'run' } : payload
+          const owner = await driver(new Request(url), body)
+          const result = await apply(saveStore(owner.id), owner, body)
+          if (!isRank) return route.fulfill({ json: result })
+          ;({ entry, ...saved } = result)
+        }
+        const ranking = await rank(store, entry)
+        await route.fulfill({ json: { ...saved, ...ranking } })
       } catch (e) {
-        errors.push(e.message)
+        if (!(e instanceof InvalidRun)) errors.push(e.message)
         await route.fulfill({ status: 400, json: { error: e.message } })
       }
-    })
+    }
+    await page.route('**/*', intercept)
     await page.addInitScript(() => {
       let cb,
         now = 1000
@@ -63,6 +86,7 @@ async function test() {
     await click('profileButton')
     await page.keyboard.type('Wren R')
     await page.keyboard.press('Enter')
+    await page.waitForFunction(() => !document.getElementById('profile').open, null, { polling: 50 })
     assert.equal(await read('profileLabel'), 'Wren R')
     await click('brand')
     await click('changeCar')
@@ -74,6 +98,36 @@ async function test() {
     assert.equal(await read('profileLabel'), 'Wren R')
     assert.equal(await read('badge'), 'FD')
     assert.equal(await read('routeLength'), '3.02 km')
+    await click('garageButton')
+    await page.locator('[data-part="0"]').evaluate((b) => b.click())
+    await page.waitForFunction(() => document.getElementById('balance').textContent === '100 CR', null, {
+      polling: 50,
+    })
+    assert.equal(await read('classLabel'), 'tuned')
+    await click('closeGarage')
+    await click('profileButton')
+    await click('deviceLink')
+    await click('showCode')
+    await page.waitForFunction(() => !!document.getElementById('driverCode').value, null, { polling: 50 })
+    const code = await page.locator('#driverCode').inputValue()
+    await click('closeProfile')
+    const other = await chrome.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })
+    await other.route('**/*', intercept)
+    await other.goto('https://drift.test/')
+    await other.waitForSelector('#home')
+    await other.click('#profileButton')
+    await other.click('#deviceLink summary')
+    await other.fill('#restoreCode', code)
+    await Promise.all([other.waitForEvent('load'), other.click('#restoreSave')])
+    await other.waitForSelector('#home')
+    assert.equal(await other.locator('#profileLabel').textContent(), 'Wren R')
+    await other.click('#garageButton')
+    assert.equal(await other.locator('#balance').textContent(), '100 CR')
+    assert.equal(await other.locator('#classLabel').textContent(), 'stock')
+    await other.click('#garageNext')
+    await other.waitForFunction(() => document.getElementById('classLabel').textContent === 'tuned')
+    await other.close()
+    await page.bringToFront()
     await click('homeSettings')
     await click('quality')
     await click('rewindPref')
@@ -107,6 +161,8 @@ async function test() {
       await tick(2)
     }
     assert.equal(posts.length, 2)
+    assert.equal(posts[0].car, 'fd')
+    assert.deepEqual(posts[0].levels, [1, 0, 0, 0, 0])
     assert.equal(posts[0].token, posts[1].token)
     assert.equal(posts[0].course, 'fuji-1')
     assert.equal(boards.get('fuji-1').drift.length, 1)
@@ -124,12 +180,13 @@ async function test() {
     await click('closeBoard')
     await click('profileButton')
     await click('guest')
+    await page.waitForFunction(() => !document.getElementById('profile').open, null, { polling: 50 })
     await finish()
     assert.equal(posts.length, 2)
     assert.match(await read('viewBoard'), /Post run/)
     assert.deepEqual(errors, [])
     console.log(
-      'Garage passed. Saved driver, car and map, two verified automatic finishes, independent boards, one best per driver and guest opt-out.',
+      'Garage passed. Two independent devices, synced tuning, saved driver, car and map, two verified automatic finishes, independent boards, one best per driver and guest opt-out.',
     )
   } finally {
     await chrome.close()

@@ -1,113 +1,28 @@
 import { $, points, time } from './hud.js'
 import { activeTrack } from './drive.js'
-import { validName, version } from './replay.js'
+import { boardURL as endpoint } from './garage.js'
+import { division } from './progression.js'
 
-const endpoint =
-  location.hostname === 'abhimanyuthakur98.github.io'
-    ? 'https://hakone-mountain-drift.vercel.app/api/leaderboard'
-    : '/api/leaderboard'
-function read(key) {
-  try {
-    return localStorage.getItem('hakone.' + key)
-  } catch {
-    return ''
-  }
-}
-function save(key, value) {
-  try {
-    localStorage.setItem('hakone.' + key, value)
-  } catch {}
-}
-
-// These records include offline finishes. Practice records are kept separate.
-function recordKey(practice) {
-  return (activeTrack.id === version ? 'hakone' : activeTrack.id) + (practice ? 'PracticeBest' : 'Best')
-}
-export function personalBest() {
-  let score = 0,
-    ms = 0
-  try {
-    score = Number(localStorage.getItem(recordKey(false)))
-    ms = Number(localStorage.getItem(recordKey(false) + 'Time'))
-  } catch {}
-  $('personalBest').hidden = !ms && !score
-  $('personalBest').textContent =
-    'Best   ' + points(score) + ' pts' + (ms ? '   /   ' + time((ms + 0.01) / 1000) : '')
-}
-export function saveBest(p, practice) {
-  const key = recordKey(practice)
-  let previous = 0
-  try {
-    previous = Number(localStorage.getItem(key)) || 0
-    const bestMs = Number(localStorage.getItem(key + 'Time')) || Infinity
-    localStorage.setItem(key, Math.max(previous, p.points))
-    localStorage.setItem(key + 'Time', Math.min(bestMs, Math.floor(p.elapsed * 1000)))
-  } catch {}
-  personalBest()
-  return previous
-}
-
-export function leaderboard() {
+export function leaderboard(garage) {
   const board = $('board'),
     status = $('rankStatus'),
     submit = $('submitRun'),
     name = $('driver')
-  let token = read('key'),
-    tag = read('tag'),
-    tab = 'drift',
+  let tab = 'drift',
     data = null,
     submitted = false,
-    run = null
-  let loading = false,
+    run = null,
+    loading = false,
     notice = '',
     generation = 0
-  name.value = read('name') || ''
+  let group = garage.group(),
+    saving = false
   const offline = location.protocol === 'file:'
-  const nickname = $('nickname')
-  // A name remembered by the former manual posting form is just a
-  // suggestion. Only saving from the menu enables automatic publishing.
-  let driver = read('autoName') || ''
-  const profile = $('profile')
-  function label() {
-    $('profileLabel').textContent = driver || 'Enter driver name'
-    $('profileButton').title = driver
-      ? offline
-        ? 'Edit driver name'
-        : 'Edit driver · Auto-post on'
-      : 'Set driver name'
-  }
-  label()
-  if (offline)
-    $('profileInfo').textContent =
-      'This offline edition saves your best runs locally. Open the online game to compete for global rankings.'
-  $('profileButton').onclick = () => {
-    nickname.value = driver || read('name') || ''
-    nickname.setCustomValidity('')
-    profile.showModal()
-    nickname.select()
-  }
-  $('closeProfile').onclick = () => profile.close()
-  nickname.oninput = () => nickname.setCustomValidity('')
-  function chooseDriver(value) {
-    driver = value
-    save('autoName', driver)
-    label()
-    profile.close()
-  }
-  $('guest').onclick = () => chooseDriver('')
-  $('nameForm').onsubmit = (e) => {
-    e.preventDefault()
-    if (!validName(nickname.value)) {
-      nickname.setCustomValidity(
-        'Start with a letter or number. Use up to 16 letters, numbers, spaces, periods, underscores or hyphens.',
-      )
-      nickname.reportValidity()
-      return
-    }
-    chooseDriver(nickname.value.trim())
-  }
   const setAction = (value) => ($('viewBoard').firstChild.textContent = value + ' ')
   function show(which) {
+    $('rankClass').textContent = group
+    $('rankClass').disabled = loading || !!run
+    $('rankClass').title = run ? 'Current run class' : 'Switch stock and tuned rankings'
     tab = which
     const drift = tab === 'drift'
     $('byScore').setAttribute('aria-pressed', drift)
@@ -126,7 +41,7 @@ export function leaderboard() {
     let user = -1
     list.forEach((r, i) => {
       const tr = rows.insertRow()
-      const mine = r.tag === tag
+      const mine = r.tag === garage.tag
       if (mine) {
         tr.className = 'me'
         user = i
@@ -138,7 +53,7 @@ export function leaderboard() {
     })
     $('myRank').textContent =
       user >= 0 ? 'Your rank   #' + (user + 1) : 'One best per driver · ' + list.length + ' ranked'
-    $('postRun').hidden = !run || submitted || loading
+    $('postRun').hidden = !run || submitted || loading || saving
     $('refreshBoard').disabled = submit.disabled = loading
   }
   async function sync(post = false) {
@@ -153,39 +68,27 @@ export function leaderboard() {
     const current = generation,
       course = activeTrack.id
     show(tab)
+    let valueEarned = false
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 20000)
     try {
       const options = { signal: controller.signal, cache: 'no-store' }
       if (post) {
-        if (!token) token = read('key')
-        if (!token) {
-          token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
-            b.toString(16).padStart(2, '0'),
-          ).join('')
-          save('key', token)
-        }
         Object.assign(options, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             name: name.value.trim(),
-            token,
-            course,
-            commands: run,
+            ...run,
           }),
         })
       }
       const result = await fetch(
-        post ? endpoint : endpoint + '?course=' + encodeURIComponent(course),
+        post ? endpoint : endpoint + '?course=' + encodeURIComponent(course) + '&class=' + group,
         options,
       )
       const value = await result.json()
-      // Even if the player has already restarted, remember the same driver's public tag.
-      if (post && result.ok) {
-        tag = value.tag
-        save('tag', tag)
-      }
+      if (post && result.ok) garage.applyResult(value)
       if (current !== generation) return
       if (!result.ok) {
         notice = value.error || 'Unable to connect. Please retry.'
@@ -194,7 +97,10 @@ export function leaderboard() {
       data = value
       notice = ''
       if (post) {
-        save('name', name.value.trim())
+        if (value.earned) {
+          valueEarned = true
+          showPayout(value.earned)
+        }
         submitted = true
         notice = 'Verified   ·   ' + points(value.score) + ' pts   /   ' + time((value.ms + 0.01) / 1000)
       }
@@ -205,10 +111,24 @@ export function leaderboard() {
       clearTimeout(timeout)
       if (current === generation) {
         loading = false
-        if (post) setAction(submitted ? 'Verified · View rankings' : 'Post failed · Retry')
+        if (post) {
+          if (!submitted) $('earnings').textContent = 'Sync incomplete. Retry in rankings.'
+          else if (!valueEarned) $('earnings').textContent = 'Garage synced'
+          setAction(submitted ? 'Verified · View rankings' : 'Post failed · Retry')
+        }
         show(tab)
       }
     }
+  }
+  function showPayout(earned) {
+    $('earnings').textContent = earned
+      ? '+' + points(earned) + ' CR · Garage saved'
+      : 'Garage synced · Replay already saved'
+  }
+  $('rankClass').onclick = () => {
+    group = group === 'stock' ? 'tuned' : 'stock'
+    data = null
+    sync()
   }
   $('byScore').onclick = () => show('drift')
   $('byTime').onclick = () => show('time')
@@ -220,40 +140,63 @@ export function leaderboard() {
   $('closeBoard').onclick = () => board.close()
   return {
     get open() {
-      return board.open || profile.open
+      return board.open || garage.open
     },
     reset() {
       generation++
+      group = garage.group()
+      saving = false
       loading = false
       data = null
       notice = ''
       submitted = false
       run = null
     },
-    finish(commands, rewound = false) {
-      generation++
+    finish(commands, p, setup, rewound = false) {
+      const current = ++generation
       loading = false
       notice = ''
-      name.value = driver || read('name') || ''
-      run = !rewound && location.protocol !== 'file:' ? commands : null
-      if (run && driver) {
+      data = null
+      group = division(setup.levels)
+      name.value = garage.name
+      const payload = commands ? { commands, course: activeTrack.id, ...setup, ...garage.identity() } : null
+      run = offline ? null : payload
+      if (rewound || !payload) {
+        if (rewound) garage.saveRun(p, null, true)
+        setAction(rewound ? 'View rankings · Practice run' : 'Unranked · 10 minute limit')
+        return
+      }
+      $('earnings').textContent = 'Saving run…'
+      if (run && garage.name) {
         setAction('Verifying run…')
         sync(true)
         return
       }
-      if (rewound) {
-        $('viewBoard').firstChild.textContent = 'View rankings · Practice run '
-        return
+      setAction(offline ? 'Leaderboard · Online only' : 'Post run & view rankings')
+      async function savePrivate() {
+        saving = true
+        $('earnings').textContent = 'Saving run…'
+        try {
+          const earned = await garage.saveRun(p, payload, false)
+          if (generation === current) showPayout(earned)
+        } catch {
+          if (generation === current) {
+            const retry = document.createElement('button')
+            retry.textContent = 'Save failed · Retry'
+            retry.onclick = savePrivate
+            $('earnings').replaceChildren(retry)
+          }
+        } finally {
+          if (generation === current) {
+            saving = false
+            show(tab)
+          }
+        }
       }
-      $('viewBoard').firstChild.textContent =
-        location.protocol === 'file:'
-          ? 'Leaderboard · Online only '
-          : commands
-            ? 'Post run & view rankings '
-            : 'View rankings '
-      if (!commands) $('viewBoard').firstChild.textContent = 'Unranked · 10 minute limit '
+      savePrivate()
     },
     display(onClose) {
+      if (!run) group = garage.group()
       if (board.open) return
       board.onclose = () => {
         if (submitted) $('viewBoard').firstChild.textContent = 'View rankings '
