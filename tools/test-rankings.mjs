@@ -24,6 +24,9 @@ function replay(course = version) {
 }
 const { info, result } = replay()
 const second = replay('fuji-1')
+const third = replay('haruna-1')
+assert.deepEqual(verify(third.info), third.result)
+assert.throws(() => verify({ ...third.info, course: 'fuji-1' }), InvalidRun)
 assert.throws(() => verify({ ...second.info, course: version }), InvalidRun)
 assert.deepEqual(verify(info), result)
 for (const patch of [

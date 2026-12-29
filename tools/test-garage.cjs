@@ -145,7 +145,7 @@ async function test() {
       await click('startRun')
       await tick(1)
       await page.keyboard.down('w')
-      for (let i = 0; i < 30 && !(await page.locator('#results').isVisible()); i++) await tick(60)
+      for (let i = 0; i < 60 && !(await page.locator('#results').isVisible()); i++) await tick(60)
       await page.keyboard.up('w')
       assert(await page.locator('#results').isVisible())
       assert.match(await read('results'), /PTS/)
@@ -184,7 +184,7 @@ async function test() {
       polling: 50,
     })
     assert.equal(await page.locator('#rows tr').count(), 0)
-    assert.match(await read('rankStatus'), /Hakone Pass/)
+    assert.match(await read('rankStatus'), /Mount Haruna/)
     await click('closeBoard')
     await click('profileButton')
     await click('guest')

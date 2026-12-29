@@ -6,5 +6,6 @@ dist/
 .env*
 analysis/
 /index.html
+assets/*.png
 .git/
 .github/

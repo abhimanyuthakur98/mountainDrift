@@ -2,10 +2,10 @@ import { T, texture, paint, basic } from './mesh.js'
 import { random, mix, clamp } from './drive.js'
 import { weather } from './weather.js'
 import { sunDir } from './render.js'
-import maples from '../assets/maples.png'
-import roadURL from '../assets/asphalt.png'
-import stoneURL from '../assets/stone.png'
-import cedarURL from '../assets/cedars.png'
+import maples from '../assets/packed/maples.webp'
+import roadURL from '../assets/packed/asphalt.webp'
+import stoneURL from '../assets/packed/stone.webp'
+import cedarURL from '../assets/packed/cedars.webp'
 export { maples, roadURL, stoneURL, cedarURL }
 
 function noise(seed) {
@@ -135,7 +135,20 @@ function asphalt(reflection, aggregate) {
         white=(1.-smoothstep(.044,.068,stripe))*step(-3.38,bay.y)*step(bay.y,2.52);
         white=max(white,1.-smoothstep(.047,.074,abs(bay.y-2.52)));
       }
+      // Offset resurfacing seams and eroded aggregate along the verge.
+      float shoulder=smoothstep(3.57,5.51,x);
+      float resurfaced=texture2D(map,vMapUv*.267+vec2(.34,.19)).r;
+      float seam=abs(coords.x+1.47-.14*sin(coords.y*.21)-.12*worn);
+      float crack=(1.-smoothstep(.008,.022+edge,seam))*smoothstep(.024,.09,resurfaced);
+      diffuseColor.rgb*=1.-.42*crack*(1.-parking)-shoulder*(.39-.61*resurfaced)+.5*(worn-.07);
       diffuseColor.rgb*=1.-.48*rain-.21*parking;
+      if(summer>.5&&parking<.5){
+        // Weathered anti-skid stripes on the steeper switchback approaches.
+        float zone=smoothstep(1220.,1270.,coords.y)*(1.-smoothstep(2100.,2120.,coords.y));
+        float strip=1.-smoothstep(.46,.54,abs(mod(coords.y,3.)-1.5));
+        float pigment=zone*strip*step(.36,x)*step(x,4.94)*wear*(1.-smoothstep(30.,54.,length(vViewPosition)));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.255,.057,.031)*(.55+grain),clamp(pigment*.71,0.,.87));
+      }
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.96,.39,.029),yellow*wear);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.96,.91,.79),white*wear);
     `,
@@ -192,7 +205,13 @@ function blocks(t) {
       `
       #include <map_fragment>
       float dirt=texture2D(map,vMapUv*.34).g;
-      diffuseColor.rgb*=vec3(.59,.64,.62)+clamp(dirt*2.3,0.,.78);
+      float lichen=texture2D(map,vMapUv*.89+.2).r;
+      float seepage=texture2D(map,vMapUv*vec2(2.21,.26)).r;
+      float moss=smoothstep(.11,.43,dirt*.72+lichen*.55+seepage*.7);
+      diffuseColor.rgb*=mix(vec3(.52,.61,.58),vec3(.69,.76,.68),moss)+clamp(dirt*2.3,0.,.78);
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.5,.81,.34),moss*.81);
+      diffuseColor.rgb*=1.-.3*rain;
+
     `,
     )
   }
@@ -246,7 +265,12 @@ function leaves(tex, evergreen = false) {
       ${
         evergreen
           ? ''
-          : `if(spring>.5){
+          : `if(summer>.5){
+       float leaf=diffuseColor.r*.6+natural*.67;
+       float silhouette=smoothstep(.013,.086,leaf);
+       vec3 green=vec3(.25,.62,.124)*leaf+vec3(.28,.20,.045)*leaf*leaf;
+       diffuseColor.rgb=mix(diffuseColor.rgb,green,silhouette);
+      } else if(spring>.5){
        // Use the source leaves' local contrast for the petals and retain dark bark.
        float bloom=clamp(diffuseColor.r*.86+natural*.48,0.,1.);
        vec3 pink=vec3(1.05,.58,.7)*bloom+vec3(.01,.008,.014);
@@ -254,7 +278,11 @@ function leaves(tex, evergreen = false) {
        diffuseColor.rgb=mix(diffuseColor.rgb,pink,smoothstep(.025,.15,bloom));
       }`
       }
-      diffuseColor.rgb*=vec3(.63,.68,.79)+vec3(.51,.38,.17)*through;
+      diffuseColor.rgb*=vec3(.56,.64,.73)+vec3(.58,.46,.22)*through;
+      // Filtered light across the canopy. Positions are stable as the car moves.
+      vec3 branch=look+cameraPosition;
+      float mottling=sin(branch.x*.53+branch.z*.77+sin(branch.y*1.73))*sin(branch.y*.74+branch.z*.56);
+      diffuseColor.rgb*=.9+.22*mottling;
       diffuseColor.rgb+=through*natural*vec3(.12,.04,.014);
       diffuseColor.rgb*=mix(vec3(1.),vec3(.036,.086,.25),night)*mix(vec3(1.),vec3(.38,.52,.61),rain);
     `,
@@ -262,11 +290,17 @@ function leaves(tex, evergreen = false) {
   }
   return mat
 }
-export function materialSet({ leafMap, roadMap, stoneMap, cedarMap }, reflection) {
+export function materialSet({ leafMap, roadMap, stoneMap, cedarMap, understory, broad }, reflection) {
   return {
     asphalt: asphalt(reflection, roadMap),
     wall: blocks(stoneMap),
     fir: leaves(cedarMap, true),
+    brush: leaves(understory, true),
+    broad: leaves(broad, true),
+    mirror: paint(0xa5bbca, 0.135, 0.88, { envMapIntensity: 1.12 }),
+    rim: paint(0xe95010, 0.35, 0.2),
+    iron: paint(0x36383a, 0.68, 0.43),
+    basalt: paint(0x807865, 0.91, 0.01, { map: stoneMap, vertexColors: true, side: T.DoubleSide }),
     leaves: leaves(leafMap),
     white: paint(0xf5f0d9, 0.7),
     yellow: paint(0xff981c, 0.56),

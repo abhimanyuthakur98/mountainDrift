@@ -118,6 +118,48 @@ export const tracks = {
     ],
     148,
   ),
+  // A fictional lakeside descent. The five linked switchbacks trade speed
+  // for rhythm before opening out onto the lower cedar-lined sweepers.
+  'haruna-1': buildTrack(
+    'haruna-1',
+    'Mount Haruna',
+    '榛名山',
+    (s) =>
+      0.081 +
+      0.017 * Math.sin(s * 0.0081) +
+      0.012 * Math.cos(s * 0.026) +
+      0.013 * Math.exp(-(((s - 1930) / 600) ** 2)),
+    [
+      [58, 116, 73],
+      [34, 105, -96],
+      [21, 81, 56],
+      [39, 108, -105],
+      [84, 132, 142],
+      [58, 105, -115],
+      [37, 83, 73],
+      [15, 96, -111],
+      [105, 118, 155],
+      [67, 121, -158],
+      [49, 112, 150],
+      [52, 118, -154],
+      [70, 125, 157],
+      [89, 103, -93],
+      [21, 68, -55],
+      [34, 89, 91],
+      [28, 75, -64],
+      [22, 99, 101],
+      [113, 145, -153],
+      [79, 106, 110],
+      [18, 72, -58],
+      [67, 115, 84],
+      [109, 126, -144],
+      [58, 116, 135],
+      [46, 87, -67],
+      [30, 103, 64],
+      [65, 123, -91],
+    ],
+    155,
+  ),
 }
 export function trackFor(id) {
   return typeof id === 'string' && Object.hasOwn(tracks, id) ? tracks[id] : null

@@ -166,12 +166,12 @@ function makeRadio(ctx, dest, levels) {
   }
   const bags = {}
   function choose(group) {
-    const spring = activeTrack.id === 'fuji-1'
-    if (spring && group === 'start') group = 'fuji'
-    if (spring && group === 'finish') return voices.finish[1]
+    const alternate = activeTrack.id !== 'hakone-1'
+    if (alternate && group === 'start') group = activeTrack.id === 'fuji-1' ? 'fuji' : 'haruna'
+    if (alternate && group === 'finish') return voices.finish[1]
     const choices = (bags[activeTrack.id + group] ??= [])
     if (!choices.length) {
-      const pool = spring && group === 'half' ? [0, 2] : [...voices[group].keys()]
+      const pool = alternate && group === 'half' ? [0, 2] : [...voices[group].keys()]
       const n = pool.length
       let last
       try {

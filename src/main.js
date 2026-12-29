@@ -12,7 +12,12 @@ import {
   activeTrack,
   selectTrack,
   trackFor,
+  tracks,
 } from './drive.js'
+import harunaURL from '../assets/packed/haruna.webp'
+import undergrowthURL from '../assets/packed/understory.webp'
+import broadURL from '../assets/packed/broadleaf.webp'
+import canopyURL from '../assets/packed/canopy.webp'
 import { pipeline, skyURL } from './render.js'
 import { maples, roadURL, stoneURL, cedarURL } from './materials.js'
 import { buildWorld } from './world.js'
@@ -39,18 +44,36 @@ async function boot() {
     if (preferred === 'fd') selected = preferred
   } catch {}
   const loader = new T.TextureLoader()
-  const [sky, leafMap, roadMap, stoneMap, cedarMap, panels] = await Promise.all([
-    loader.loadAsync(skyURL),
-    loader.loadAsync(maples),
-    loader.loadAsync(roadURL),
-    loader.loadAsync(stoneURL),
-    loader.loadAsync(cedarURL),
-    loadPanels(selected),
-    document.fonts.load('italic 800 18px Race'),
-    document.fonts.load('700 18px Race'),
-  ])
-  sky.colorSpace = leafMap.colorSpace = cedarMap.colorSpace = T.SRGBColorSpace
-  leafMap.anisotropy = cedarMap.anisotropy = 4
+  const [sky, leafMap, roadMap, stoneMap, cedarMap, panels, haruna, understory, canopy, broad] =
+    await Promise.all([
+      loader.loadAsync(skyURL),
+      loader.loadAsync(maples),
+      loader.loadAsync(roadURL),
+      loader.loadAsync(stoneURL),
+      loader.loadAsync(cedarURL),
+      loadPanels(selected),
+      loader.loadAsync(harunaURL),
+      loader.loadAsync(undergrowthURL),
+      loader.loadAsync(canopyURL),
+      loader.loadAsync(broadURL),
+      document.fonts.load('italic 800 18px Race'),
+      document.fonts.load('700 18px Race'),
+    ])
+  broad.colorSpace =
+    haruna.colorSpace =
+    understory.colorSpace =
+    canopy.colorSpace =
+    sky.colorSpace =
+    leafMap.colorSpace =
+    cedarMap.colorSpace =
+      T.SRGBColorSpace
+  leafMap.anisotropy =
+    cedarMap.anisotropy =
+    understory.anisotropy =
+    canopy.anisotropy =
+    broad.anisotropy =
+      4
+  canopy.wrapS = T.MirroredRepeatWrapping
   const {
     scene,
     camera,
@@ -63,7 +86,7 @@ async function boot() {
   } = pipeline($('game'), sky)
   const { populate, lot, course, changeCourse } = buildWorld(
     scene,
-    { leafMap, roadMap, stoneMap, cedarMap },
+    { leafMap, roadMap, stoneMap, cedarMap, haruna, understory, canopy, broad },
     reflection,
     sky,
   )
@@ -415,7 +438,11 @@ async function boot() {
   }
   if (preferred && preferred !== selected && driver.available().includes(preferred))
     await swapCar(preferred)
+  const routes = Object.keys(tracks)
+  const nextRoute = () => routes[(routes.indexOf(activeTrack.id) + 1) % routes.length]
   function routeLabel() {
+    $('routeIndex').textContent = '0' + (routes.indexOf(activeTrack.id) + 1) + ' / 0' + routes.length
+    $('brand').title = 'Next map · ' + tracks[nextRoute()].name
     for (const el of document.querySelectorAll('[data-course]')) el.textContent = activeTrack.name
     for (const el of document.querySelectorAll('[data-jp]')) el.textContent = activeTrack.jp
     $('brand').setAttribute('aria-label', activeTrack.name + ' · Change map')
@@ -426,7 +453,7 @@ async function boot() {
   }
   routeLabel()
   $('brand').onclick = () => {
-    selectTrack(activeTrack.id === 'fuji-1' ? 'hakone-1' : 'fuji-1')
+    selectTrack(nextRoute())
     changeCourse()
     routeLabel()
     restart(true)
@@ -796,6 +823,15 @@ async function boot() {
     hud(p)
     $('loader').hidden = true
   }
+  // Warm the road, foliage, shadow and reflection passes behind the loading
+  // screen. First-use shader compilation must not stall the timed descent.
+  $('loader').querySelector('span').textContent = 'Preparing the pass'
+  stage(false)
+  populate(0)
+  pose(0, 0)
+  draw(p)
+  stage(true)
+  redraw()
   requestAnimationFrame(loop)
 }
 boot().catch((e) => {

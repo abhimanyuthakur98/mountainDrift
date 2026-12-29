@@ -1,9 +1,10 @@
-import { T, mesh, batchGroups, disposeGeometry, box, beam, texture, basic, surface } from './mesh.js'
+import { T, mesh, batch, batchGroups, disposeGeometry, box, beam, texture, basic, surface } from './mesh.js'
 import { weather } from './weather.js'
 import { activeTrack, at, clamp, length, halfWidth as W, random, corners, mix } from './drive.js'
 import { details, houses, roadside, parkingLot } from './overlook.js'
 import { materialSet } from './materials.js'
-import { valleyFog } from './render.js'
+import { valleyFog, setPanorama } from './render.js'
+import { hills, shrub, ropeway } from './landscape.js'
 const tau = Math.PI * 2
 // Every ribbon follows the same sampled grade and curvature as the simulation.
 function ribbon(group, mat, lo, hi, profile, scale = 1, ground = false, step = 2) {
@@ -86,9 +87,9 @@ function boards(track) {
     c.fillStyle = '#fff'
     c.textAlign = 'center'
     c.font = 'bold 67px "Yu Gothic",sans-serif'
-    c.fillText('国 道', 256, 141)
+    c.fillText(track.id === 'haruna-1' ? '県 道' : '国 道', 256, 141)
     c.font = 'bold 184px Arial'
-    c.fillText(track.id === 'fuji-1' ? '2' : '1', 256, 319)
+    c.fillText(track.id === 'haruna-1' ? '33' : track.id === 'fuji-1' ? '2' : '1', 256, 319)
     c.font = 'bold 40px Arial'
     c.fillText('ROUTE', 256, 385)
   })
@@ -227,7 +228,8 @@ function tree(g, mat, r, s, d, h, height, gold = false, tint = 1) {
     uv = [],
     col = [],
     ix = []
-  const center = gold ? 0.765 : 0.246
+  const broad = mat.userData.broad
+  const center = broad ? (gold ? 0.728 : 0.247) : gold ? 0.765 : 0.246
   const color = new T.Color().setHSL(0.067, 0.26, r() * 0.21 + 0.76).multiplyScalar(tint)
   const n = height > 4 ? 3 : 2
   for (let j = 0; j < n; j++) {
@@ -235,7 +237,7 @@ function tree(g, mat, r, s, d, h, height, gold = false, tint = 1) {
       flip = r() > 0.5 ? -1 : 1
     for (let k = 0; k < mapleSplit.length; k++) {
       const t = k / (mapleSplit.length - 1),
-        split = mapleSplit[k] + (gold ? 0.004 : -0.004)
+        split = (broad ? 0.589 : mapleSplit[k]) + (gold ? 0.004 : -0.004)
       for (const u of gold ? [split, 0.998] : [0.002, split]) {
         const l = ((u - center) * width * flip) / (gold ? 0.441 : 0.591)
         let i = pos.length / 3
@@ -293,12 +295,14 @@ function cedar(g, mat, r, s, d, h, H) {
 }
 function groundType(s) {
   // Inside cut, outside overlook, plus short forest tunnels between overlooks.
+  if (weather.summer.value && s < 74) return -1
   if (weather.spring.value && s < 100) return 0
   if (s < 132) return 1
   const near = corners.find((c) => s >= c.start - 27 && s < c.start + c.length + 15)
   return near ? Math.sign(near.degrees) : 0
 }
 function cutHeight(s, side) {
+  if (weather.summer.value && s < 74) return side === 1 ? 0.045 : 0.32 + 1.47 * clamp((s - 29) / 35)
   if (weather.spring.value && s > 16 && s < 78) return 0.025
   const t = groundType(s)
   if (s < 36 && side === 1) return 1.6 + 1.31 * clamp((s - 7) / 20)
@@ -342,15 +346,25 @@ function wallHeight(s, side) {
 
 export function buildWorld(scene, leafTex, reflection, sky) {
   const m = { ...materialSet(leafTex, reflection), ...details() }
+  m.broad.userData.broad = true
   const originalSign = m.sign.map,
     originalStop = m.stop.map
   for (const mat of Object.values(m)) if (!mat.transparent) valleyFog(mat, sky)
   const lot = parkingLot(scene, m, tree, cedar)
+  const hedges = new T.Group()
+  const small = random(564)
+  for (let i = 0; i < 29; i++) {
+    const x = -13 + i * 0.93
+    if (Math.abs(x) < 3.2) continue
+    shrub(hedges, m.brush, small, { x, y: 0, z: -6.32 + small() * 0.31 }, 0.64 + small() * 0.88, i % 3)
+  }
+  batch(hedges)
+  lot.add(hedges)
   const course = new T.Group()
   scene.add(course)
   const tiles = new Map(),
     signSets = new Map()
-  let b, sites
+  let b, sites, background
   function changeCourse() {
     for (const tile of tiles.values())
       if (tile.group) {
@@ -359,10 +373,24 @@ export function buildWorld(scene, leafTex, reflection, sky) {
       }
     tiles.clear()
     const spring = activeTrack.id === 'fuji-1'
+    const summer = activeTrack.id === 'haruna-1'
     weather.spring.value = +spring
-    m.sign.map = spring ? m.fujiSign.map : originalSign
-    m.stop.map = spring ? m.fujiStop.map : originalStop
-    sites = spring ? [124, 238, 543, 769, 876, 1237, 1481, 1820, 2114, 2466, 2713, 2968] : houses
+    weather.summer.value = +summer
+    setPanorama(scene, summer ? leafTex.haruna : sky)
+    if (background) {
+      scene.remove(background)
+      background.geometry.dispose()
+      background.material.dispose()
+    }
+    background = hills(activeTrack, leafTex.canopy)
+    scene.add(background)
+    m.sign.map = summer ? m.harunaSign.map : spring ? m.fujiSign.map : originalSign
+    m.stop.map = summer ? m.harunaStop.map : spring ? m.fujiStop.map : originalStop
+    sites = summer
+      ? [101, 322, 584, 812, 1203, 1388, 1930, 2171, 2385, 2667, 2946, 3263, 3506, 3891, 4145, 4402]
+      : spring
+        ? [124, 238, 543, 769, 876, 1237, 1481, 1820, 2114, 2466, 2713, 2968]
+        : houses
     frontages = sites.map((s) => ({ s, side: buildingSide(s) }))
     if (!signSets.has(activeTrack.id)) {
       const set = boards(activeTrack)
@@ -375,7 +403,9 @@ export function buildWorld(scene, leafTex, reflection, sky) {
   function* build(from) {
     const to = from + 88,
       g = new T.Group(),
-      r = random(12374 + from + weather.spring.value * 137)
+      r = random(12374 + from + weather.spring.value * 137 + weather.summer.value * 263)
+    const summer = !!weather.summer.value
+    const canopy = summer ? m.broad : m.leaves
     const road = new T.Group()
     g.add(road)
     ribbon(
@@ -420,9 +450,10 @@ export function buildWorld(scene, leafTex, reflection, sky) {
           return [
             [d * (W + 0.68 + h * 0.178), h, 0, [0.054, 0.072, 0.013]],
             [d * (W + 1.6 + h * 0.22), h + 0.04, 0, [0.165, 0.11, 0.047]],
-            [d * (W + 3.5), h + (h < 0.3 ? -2 : 0.2), 0, [0.13, 0.12, 0.043]],
-            [d * (W + 10), h * 1.87 + (h < 0.3 ? -12 : -1.7), 0, [0.105, 0.075, 0.021]],
-            [d * (W + 21), -48, 0, [0.044, 0.052, 0.055]],
+            [d * (W + 3.5), h + mix(-2, 0.25, clamp(h * 1.6)), 0, [0.083, 0.099, 0.032]],
+            [d * (W + 10), h * 1.73 + mix(-11, -1.2, clamp(h * 1.5)), 0, [0.072, 0.091, 0.027]],
+            [d * (W + 18), mix(-25, -12, clamp(h)), 0, [0.044, 0.062, 0.035]],
+            [d * (W + 22), -46, 0, [0.044, 0.052, 0.055]],
           ]
         },
         1,
@@ -463,6 +494,17 @@ export function buildWorld(scene, leafTex, reflection, sky) {
         4,
       )
       for (let s = from; s < to; s += 4) {
+        // Inset slotted drains break up the concrete gutter.
+        if (s % 16 === 0) {
+          const drain = at(s, d * 5.48, 0.075)
+          const slot = box(g, m.iron, drain.x, drain.y, drain.z, 0.24, 0.019, 0.78)
+          slot.rotation.order = 'YXZ'
+          slot.rotation.set(-Math.atan(activeTrack.grade(Math.max(0, s))), -drain.a, 0)
+          for (let i = -4; i <= 4; i++) {
+            const bar = at(s + i * 0.08, d * 5.48, 0.089)
+            box(g, m.zinc, bar.x, bar.y, bar.z, 0.221, 0.014, 0.025).rotation.y = -bar.a
+          }
+        }
         pole(g, m.zinc, s, d * (W + 0.12), 0.838, 0.134)
         pole(g, m.dark, s, d * (W + 0.12), 0.144, 0.245, 0.068)
         for (const h of [0.51, 0.728]) {
@@ -495,17 +537,22 @@ export function buildWorld(scene, leafTex, reflection, sky) {
       yield
       // Varied heights and density leave long views on the open side.
       for (let s = from; s < to; s += 3 + r() * 4.2) {
-        if (s < (weather.spring.value ? 76 : 42) || Math.abs(s - length) < 17 || nearShop(s, d)) continue
+        if (
+          s < (summer ? 65 : weather.spring.value ? 76 : 42) ||
+          Math.abs(s - length) < 17 ||
+          nearShop(s, d)
+        )
+          continue
         const high = wallHeight(s, d)
-        const forest = high > 0.4
+        const forest = high > 0.73
         if (forest || r() < 0.51)
           tree(
             g,
-            m.leaves,
+            !summer && Math.sin(s * 0.049 + d) > 0.78 ? m.broad : canopy,
             r,
             s,
             d * (7.9 + r() * 2.6),
-            high - (forest ? 0.9 : 3.9),
+            high - (forest ? 1.14 : 5.4),
             forest ? 6 + r() * 6.2 : 3 + r() * 4,
             r() < 0.38,
             0.68 + r() * 0.43,
@@ -513,11 +560,11 @@ export function buildWorld(scene, leafTex, reflection, sky) {
         if (forest)
           tree(
             g,
-            m.leaves,
+            !summer && Math.sin(s * 0.049 + d) > 0.78 ? m.broad : canopy,
             r,
             s + 1,
-            d * (12.7 + r() * 6),
-            high - 0.85,
+            d * (11.5 + r() * 3.25),
+            high - 2.25,
             7 + r() * 11,
             r() > 0.47,
             0.54 + r() * 0.45,
@@ -526,19 +573,59 @@ export function buildWorld(scene, leafTex, reflection, sky) {
       const ridge = random(902 + from + d)
       for (let s = Math.max(9, from); s < to; s += 2.7 + ridge() * 6.4) {
         const h = wallHeight(s, d)
+        if (summer && s < 60) continue
         if (nearShop(s, d)) {
           cedar(g, m.fir, ridge, s, d * (17 + ridge() * 5), -4, 12 + ridge() * 8)
           continue
         }
-        if (h < 0.4) {
+        if (h < 0.73) {
           if (s > 67 && ridge() > 0.57)
             cedar(g, m.fir, ridge, s, d * (11 + ridge() * 7), -12 - ridge() * 4, 11 + ridge() * 7)
         } else if (Math.abs(s - length) > 12) {
           const dense = Math.sin(0.014 * s) > 0.36
-          cedar(g, m.fir, ridge, s, d * (11.5 + ridge() * 7), h - 1, 10 + ridge() * 11)
-          if (dense) cedar(g, m.fir, ridge, s + 2, d * (8.1 + ridge() * 3), h - 0.2, 9 + ridge() * 6)
+          cedar(g, m.fir, ridge, s, d * (11.3 + ridge() * 3.7), h - 2.78, 11 + ridge() * 11)
+          if (dense) cedar(g, m.fir, ridge, s, d * (8.1 + ridge() * 2), h - 1.22, 9 + ridge() * 6)
         }
       }
+      // Plant the shoulder in clumps. Break the smooth cut bank with
+      // fractured stone faces and keep the crest open toward the valley.
+      const verge = random(725 + from + d * 61)
+      for (let s = from; s < to; s += 0.78 + verge() * 1.43) {
+        if (nearShop(s, d) || Math.abs(s - length) < 11) continue
+        const h = wallHeight(s, d),
+          high = h > 0.6
+        if ((high || verge() > 0.26) && !(weather.spring.value && s > 16 && s < 78)) {
+          const size = (0.53 + verge() * 0.92) * (high ? 1.36 : 0.82)
+          const kind = verge() < (summer ? 0.65 : 0.37) ? 0 : verge() > 0.51 ? 1 : 2
+          shrub(g, m.brush, verge, at(s, d * (6.66 + h * 0.23 + verge() * 0.73), h - 0.07), size, kind)
+          if (high && verge() > 0.68)
+            shrub(g, m.brush, verge, at(s, d * 6.08, 0.055), 0.37 + verge() * 0.55, 0)
+        }
+      }
+      for (let s = from; s < to; s += 4.6 + verge() * 3.8) {
+        if (nearShop(s, d)) continue
+        const h = wallHeight(s, d)
+        if (h < 1.25) continue
+        const p = at(s, d * (9.4 + 0.23 * h), h + 0.06)
+        const rock = new T.IcosahedronGeometry(1, 1)
+        const v = rock.attributes.position,
+          col = []
+        for (let i = 0; i < v.count; i++) {
+          const x = v.getX(i),
+            y = v.getY(i),
+            z = v.getZ(i)
+          const rough = 0.94 + 0.15 * Math.sin(x * 9 + y * 7.1 + z * 3.1)
+          v.setXYZ(i, x * rough, y * rough, z * rough)
+          const t = 0.57 + 0.31 * y
+          col.push(t, t * 1.1, t * 0.97)
+        }
+        rock.computeVertexNormals()
+        rock.setAttribute('color', new T.Float32BufferAttribute(col, 3))
+        const face = mesh(g, rock, m.basalt, p.x, p.y, p.z)
+        face.rotation.set(0.24, -p.a, 0.18 * d)
+        face.scale.set(1.7, (summer ? 1.9 : 1.02) + verge() * 1.79, 3.5 + verge() * 2)
+      }
+      yield
       const flora = random(236 + from + d)
       for (let s = Math.max(6, from); s < to; s += 1 + flora() * 1.9) {
         const high = wallHeight(s, d)
@@ -546,7 +633,7 @@ export function buildWorld(scene, leafTex, reflection, sky) {
         if (high > 0.5)
           tree(
             g,
-            m.leaves,
+            !summer && Math.sin(s * 0.049 + d) > 0.78 ? m.broad : canopy,
             flora,
             s,
             d * (W + 1.65 + flora()),
@@ -558,7 +645,7 @@ export function buildWorld(scene, leafTex, reflection, sky) {
         else if (s > 29)
           tree(
             g,
-            m.leaves,
+            !summer && Math.sin(s * 0.049 + d) > 0.78 ? m.broad : canopy,
             flora,
             s,
             d * (W + 3.1 + flora() * 4),
@@ -588,6 +675,7 @@ export function buildWorld(scene, leafTex, reflection, sky) {
         )
         const n = pos.length / 3
         if (k) {
+          if (summer) color.setHSL(0.17 + 0.14 * r(), 0.42, 0.19 + r() * 0.22)
           if (weather.spring.value) color.setHSL(0.96, 0.67, 0.63 + 0.26 * r())
           // Lobed maple litter with a folded ridge and varying orientations.
           const a = r() * tau
@@ -628,7 +716,7 @@ export function buildWorld(scene, leafTex, reflection, sky) {
           )
     }
     for (let s = Math.ceil((from - 6) / 33) * 33 + 6; s < to; s += 33)
-      if (!weather.spring.value || s > 80) utility(g, m, s, 6.22)
+      if (s > 80 || (!weather.spring.value && !summer)) utility(g, m, s, 6.22)
     for (const c of corners) {
       let side = Math.sign(c.degrees)
       for (let s = c.start + 20; s < c.start + c.length; s += c.radius < 45 ? 9 : 14) {
@@ -638,6 +726,24 @@ export function buildWorld(scene, leafTex, reflection, sky) {
       }
       const pre = c.start - 18
       if (pre >= from && pre < to && pre > 0) {
+        if (c.radius < 47) {
+          const mirror = at(pre + 7, side * 6.12, 2.6)
+          pole(g, m.rim, pre + 7, side * 6.12, 2.68, 0.086)
+          const bezel = mesh(
+            g,
+            new T.CylinderGeometry(0.484, 0.484, 0.096, 22),
+            m.rim,
+            mirror.x,
+            mirror.y,
+            mirror.z,
+          )
+          bezel.rotation.order = 'YXZ'
+          bezel.rotation.set(Math.PI / 2, -mirror.a - side * 0.31, 0)
+          const glass = mesh(g, new T.SphereGeometry(0.439, 20, 10), m.mirror, mirror.x, mirror.y, mirror.z)
+          glass.scale.z = 0.142
+          glass.position.z += 0.065
+          glass.rotation.y = -mirror.a - side * 0.31
+        }
         pole(g, m.metal, pre, -5.85, 2.66)
         panel(g, b.warning, pre - 0.1, -5.85, 2.43, 1.21 * side, 1.21)
         panel(g, b.speed, pre - 0.1, -5.85, 1.49, 0.72, 0.72)
@@ -674,23 +780,32 @@ export function buildWorld(scene, leafTex, reflection, sky) {
         if (s >= from && s < to) bridge(g, m, s)
     }
     if (from === 0) {
-      tree(g, m.leaves, r, 1, -10.55, -0.4, 9.35, false, 1.07)
+      tree(g, canopy, r, 1, -10.55, -0.4, 9.35, false, 1.07)
       const hillside = random(54)
       cedar(g, m.fir, hillside, 6, -11, -9, 11.8)
       cedar(g, m.fir, hillside, 14, -13, -11, 12)
-      cedar(g, m.fir, hillside, 19, 12, 1.04, 15)
-      cedar(g, m.fir, hillside, 23, 15, 1.04, 12)
-      tree(g, m.leaves, hillside, 11, -11.76, -6.82, 7.6, true, 0.86)
-      tree(g, m.leaves, hillside, 18, -10.12, -5.94, 6.32, false, 0.94)
-      tree(g, m.leaves, r, 9, 10, 1.62, 10.2, false, 1.15)
-      tree(g, m.leaves, r, 40, 10.33, 1.4, 10.3, true, 1.12)
+      if (!summer) {
+        cedar(g, m.fir, hillside, 19, 12, 1.04, 15)
+        cedar(g, m.fir, hillside, 23, 15, 1.04, 12)
+      } else ropeway(g, m)
+      tree(g, canopy, hillside, 11, -11.76, -6.82, 7.6, true, 0.86)
+      tree(g, canopy, hillside, 18, -10.12, -5.94, 6.32, false, 0.94)
+      if (!summer) {
+        tree(g, canopy, r, 9, 10, 1.62, 10.2, false, 1.15)
+        tree(g, canopy, r, 40, 10.33, 1.4, 10.3, true, 1.12)
+      } else {
+        tree(g, canopy, r, 16, -9, 0.2, 11, true, 0.97)
+        cedar(g, m.fir, hillside, 21, -14, -1, 14)
+      }
       pole(g, m.metal, 9, -5.97, 3.52)
       panel(g, b.speed, 8.92, -5.97, 3.22, 1.018, 1.018, 0.15)
       panel(g, b.route, 8.92, -5.97, 2.127, 1.04, 0.999, 0.15)
       pole(g, m.metal, 17, 6.01, 4.33, 0.119)
       panel(g, b.town, 16.91, 5.16, 4.02, 3.25, 1.42, -0.167)
     }
-    for (let s of [114, 380, 843, 1285, 1579, 1995, 2550, 3073, 3462]) {
+    for (let s of summer
+      ? [182, 612, 1024, 1263, 2132, 2733, 2978, 3550, 4055, 4358]
+      : [114, 380, 843, 1285, 1579, 1995, 2550, 3073, 3462]) {
       if (s >= from && s < to) {
         const d = groundType(s) || 1
         torii(g, m, s, d * 8.4, 1.98)

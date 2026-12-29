@@ -119,11 +119,14 @@ export function effects(scene) {
   })
   let season = -1
   function foliage() {
-    season = weather.spring.value
+    season = weather.spring.value + 2 * weather.summer.value
     mat.map = season ? petal : maple
-    const colors = season
-      ? [0xffbfd4, 0xffe0ed, 0xfcc5cc, 0xffeeee, 0xf8c2dc]
-      : [0xff6940, 0xcf3114, 0xffae28, 0xfc4f22, 0xfbd556]
+    const colors =
+      season === 2
+        ? [0x759a49, 0x82ab59, 0xc7b955, 0xabc861, 0x63832b]
+        : season
+          ? [0xffbfd4, 0xffe0ed, 0xfcc5cc, 0xffeeee, 0xf8c2dc]
+          : [0xff6940, 0xcf3114, 0xffae28, 0xfc4f22, 0xfbd556]
     for (let i = 0; i < count; i++) leaves.setColorAt(i, new T.Color(colors[i % 5]))
     leaves.instanceColor.needsUpdate = true
   }
@@ -210,7 +213,7 @@ export function effects(scene) {
       if (!p.elapsed && !reversing) idle += dt
       const t = idle + p.elapsed
       const wet = weather.rain.value
-      if (season !== weather.spring.value) foliage()
+      if (season !== weather.spring.value + 2 * weather.summer.value) foliage()
       mat.color.setScalar(weather.night.value ? 0.12 : wet ? 0.54 : 1)
       if (reversing) {
         prev = null

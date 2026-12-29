@@ -1,8 +1,8 @@
-# Hakone Pass and Fuji Ridge radio
+# Mountain Drift radio
 
-The two English commentary voices use ElevenLabs Eleven v4. **Dublin Grit** (`8HqWeGHxemL3oTtnmuF7`) opens the descent and calls the big moments. **Connor** (`xtw8E1CXDMtNKx4sgP7u`) adds technical observations, close calls and dry humour. The opening calls follow each course. Fuji Ridge uses two bridge and corner calls plus the location-neutral midpoint and finish clips. The race footage was a reference for timing and inflection only.
+The two English commentary voices use ElevenLabs Eleven v4. **Dublin Grit** (`8HqWeGHxemL3oTtnmuF7`) opens the descent and calls the big moments. **Connor** (`xtw8E1CXDMtNKx4sgP7u`) adds technical observations, close calls and dry humour. The opening calls follow each course. Fuji Ridge has two opening calls about the bridge and the first corner. Mount Haruna opens with a challenge to link five hairpins. Both courses use the location-neutral midpoint and finish clips. The race footage was a reference for timing and inflection only.
 
-The 51 recorded calls use individual tempo adjustments, speech EQ, compression, short reflections and a target loudness of −16 LUFS. Audio plays from the game files without a synthesis service. **Preview voice** cycles through six clips from both commentators.
+The 52 recorded calls use individual tempo adjustments, speech EQ, compression, short reflections and a target loudness of −16 LUFS. Audio plays from the game files without a synthesis service. **Preview voice** cycles through six clips from both commentators.
 
 ## How the calls work
 
@@ -14,6 +14,7 @@ A lost chain, repeated contact, a failed handbrake switch and a slide that slows
 
 | Clip | Voice | Script and direction | ElevenLabs generation |
 | --- | --- | --- | --- |
+| [haruna](voice/haruna.mp3) | Dublin Grit | [excited live commentary] And we're away on Mount Haruna! [quickly] Twenty-seven corners, five hairpins back to back. [challenging] How long can you hold that slide? | `k5Bj2UHocF6CNfuhpCs3` |
 | [fuji1](voice/fuji1.mp3) | Dublin Grit | [excited live commentary] We’re away on Fuji Ridge! [quickly] Across the bridge, and it’s a long, long left on the way out! | `oawT2kpV44AkfFiJ6wSd` |
 | [fuji2](voice/fuji2.mp3) | Dublin Grit | [building excitement] Sixteen bends down Fuji Ridge! [challenging] Can you link those first three? Come on, show me! | `Q51aZbsaD5R425mFNZKi` |
 | [start1](voice/start1.mp3) | Dublin Grit | [brisk live commentary] And away we go, top of Hakone Pass, and look how quickly that first right comes up on you! | `oNUl2SKFLhGfoNZOGfYp` |

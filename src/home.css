@@ -1039,3 +1039,12 @@ body:has(#tuning[open]) #home {
     height: 40px;
   }
 }
+#routeIndex {
+  font-size: 0.61em;
+  letter-spacing: 0.065em;
+  color: #ffdaa9;
+  white-space: nowrap;
+}
+#home #brand:hover #routeIndex {
+  color: white;
+}

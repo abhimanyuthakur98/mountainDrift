@@ -72,9 +72,14 @@ export function metrics(p) {
   }
 }
 export function challenges(day) {
-  const road = day % 2 ? 'Fuji Ridge' : 'Hakone Pass',
-    route = day % 2 ? 'fuji-1' : 'hakone-1'
-  const score = [12000, 18000, 15000][day % 3]
+  // Keep the existing daily target until the first UTC reset after rollout.
+  const threeCourses = day >= 20817
+  const [road, route] = [
+    ['Hakone Pass', 'hakone-1'],
+    ['Fuji Ridge', 'fuji-1'],
+    ['Mount Haruna', 'haruna-1'],
+  ][day % (threeCourses ? 3 : 2)]
+  const score = [12000, 18000, 15000][(threeCourses ? Math.floor(day / 3) : day) % 3]
   const time = [24, 20, 30, 26, 22][day % 5]
   const technical = [
     ['Hold a 4 s streak', 'streak', 4, 's'],

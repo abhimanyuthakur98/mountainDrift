@@ -188,6 +188,12 @@ assert.equal(upgraded.cars.r34.paint, 0)
 assert.equal(upgraded.credits, old.credits)
 const progress = fresh()
 const day = 21000
+assert.equal(challenges(20816)[1].course, 'hakone-1')
+assert.equal(challenges(20816)[1].target, 15000)
+assert.deepEqual(
+  [0, 1, 2].map((i) => challenges(day + i)[1].course),
+  ['hakone-1', 'fuji-1', 'haruna-1'],
+)
 assert.equal(dayAt(day * dayLength - 1), day - 1)
 assert.equal(dayAt(day * dayLength), day)
 assert.notDeepEqual(challenges(day), challenges(day + 1))

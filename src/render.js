@@ -1,9 +1,16 @@
 import { T } from './mesh.js'
 import { at, grade, clamp, mix } from './drive.js'
 import { weather, rainfall } from './weather.js'
-import fuji from '../assets/fuji.png'
+import fuji from '../assets/packed/fuji.webp'
 
 const pi = Math.PI
+export const skyTexture = { value: null }
+const reflectionMaps = new WeakMap()
+export function setPanorama(scene, texture) {
+  skyTexture.value = texture
+  if (!reflectionMaps.has(texture)) reflectionMaps.set(texture, envMap(texture.image))
+  scene.environment = reflectionMaps.get(texture)
+}
 export const sunDir = new T.Vector3(-0.395, 0.092, -0.91).normalize()
 const bearing = 0.044,
   span = 2.02
@@ -29,7 +36,8 @@ function envMap(image) {
       const a = Math.atan2(dx, -dz) - bearing
       let u = clamp(0.5 + a / span)
       // Limit the wrapped foothills to the outer edges so the sun only appears once.
-      if (Math.abs(a) > span / 2) u -= Math.sign(a) * 0.077 * (1 - Math.cos((Math.abs(a) - span / 2) * 4.9))
+      if (Math.abs(a) > span / 2)
+        u -= Math.sign(a) * 0.165 * (1 - Math.abs((((Math.abs(a) - span / 2) * 2.95) % 2) - 1))
       const v = clamp(0.592 - lat / 0.739)
       const j = 4 * (Math.round(v * (c.height - 1)) * c.width + Math.round(u * (c.width - 1)))
       const spot = Math.pow(Math.max(0, dx * sunDir.x + dy * sunDir.y + dz * sunDir.z), 6800)
@@ -48,16 +56,21 @@ function envMap(image) {
   return t
 }
 
-const skyShader = `uniform sampler2D sky;uniform vec3 sun;
-  uniform float night,rain;
+export const skyShader = `uniform sampler2D sky;uniform vec3 sun;
+  uniform float night,rain,summer;
   vec3 panorama(vec3 d){
     float a=atan(d.x,-d.z)-${bearing};
     float u=0.5+a/${span};
     float edge=max(0.,abs(a)-${span / 2});
-    u=clamp(u,0.,1.)-sign(a)*.077*(1.-cos(edge*4.9));
-    float v=.436+asin(d.y)/.675;
+    u=clamp(u,0.,1.)-sign(a)*.165*(1.-abs(mod(edge*2.95,2.)-1.));
+    float v=mix(.436+asin(d.y)/.675,.36+asin(d.y)/.488,summer);
     v+=smoothstep(0.,.55,edge)*(.019*sin(a*8.+v*4.)+.007*sin(a*19.-v*5.));
     vec3 color=texture2D(sky,vec2(u,v)).rgb;
+    // Let the two outer foothills meet behind the camera.
+    if(abs(a)>2.85)color=mix(color,texture2D(sky,vec2(.12,v)).rgb,smoothstep(2.85,3.08,abs(a)));
+    // Valleys cool and lose contrast as the view approaches the waterline.
+    float haze=(1.-smoothstep(.01,.49,abs(d.y)))*.042;
+    color=mix(color,vec3(.54,.64,.78),haze);
     // Avoid stretching the last row into vertical bands above the panorama.
     color=mix(color,vec3(.139,.266,.506),smoothstep(.852,1.04,v));
     if(night>.5) {
@@ -86,7 +99,7 @@ export function valleyFog(material, sky) {
   material.onBeforeCompile = function (shader, renderer) {
     compile.call(this, shader, renderer)
     Object.assign(shader.uniforms, weather)
-    shader.uniforms.sky = { value: sky }
+    shader.uniforms.sky = skyTexture
     shader.uniforms.sun = { value: sunDir }
     shader.vertexShader =
       'varying vec3 viewRay;\n' +
@@ -114,7 +127,7 @@ function skyDome(scene, sky) {
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
-      uniforms: { ...weather, sky: { value: sky }, sun: { value: sunDir } },
+      uniforms: { ...weather, sky: skyTexture, sun: { value: sunDir } },
       vertexShader: `varying vec3 dir;
     void main(){dir=position;gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+position,1.);}`,
       fragmentShader:
@@ -126,7 +139,7 @@ function skyDome(scene, sky) {
   sphere.frustumCulled = false
   sphere.renderOrder = 100
   scene.add(sphere)
-  scene.environment = envMap(sky.image)
+  setPanorama(scene, sky)
   scene.environmentIntensity = 0.52
 }
 export function pipeline(canvas, sky) {
@@ -245,7 +258,9 @@ export function pipeline(canvas, sky) {
       vec3 over=max(vec3(0.),c-.72);
       c=min(c,vec3(.72))+.28*(1.-exp(-over/.28));
       float l=dot(c,vec3(.2126,.7152,.0722));
-      c=mix(vec3(l),c,.974)*vec3(1.026,1.006,.976);
+      // Compress vivid foliage while preserving amber highlights and cool fill.
+      c=mix(vec3(l),c,.916)*vec3(1.017,1.009,.991);
+      c+=vec3(-.002,.003,.009)*exp(-l*8.);
       c=pow(max(c,vec3(0.)),vec3(1.071,1.048,1.031))+vec3(.001,.002,.004)*(1.-l);
       c*=1.-.31*dot(dv,dv);
       gl_FragColor=vec4(c,1.);
@@ -292,7 +307,7 @@ export function pipeline(canvas, sky) {
     fill.intensity = night ? 0.46 : rain ? 1.47 : 1.19
     scene.environmentIntensity = night ? 0.058 : rain ? 0.28 : 0.52
     scene.fog.color.setHex(night ? 0x151e39 : rain ? 0x788797 : 0xc4acac)
-    scene.fog.density = night ? 0.013 : rain ? 0.016 : 0.0058
+    scene.fog.density = night ? 0.012 : rain ? 0.014 : 0.0049
     lastProbe = -100
     frame = 0
   }

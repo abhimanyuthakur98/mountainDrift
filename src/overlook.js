@@ -81,6 +81,8 @@ export function details() {
         c.fillText('P', 50, 211)
       }),
     }),
+    harunaSign: placard('榛 名 茶 屋', '#112c2e', '#ffedb1'),
+    harunaStop: placard('榛名山', '#f4f2d8', '#2b4638'),
     fujiSign: placard('富 士 茶 屋', '#321824', '#ffe3b6'),
     fujiStop: placard('富士の稜線', '#fff4da', '#343955'),
     sign: placard('箱 根 茶 屋', '#391d18', '#ffdd97'),

@@ -1,4 +1,4 @@
-# Mountain Drift · Hakone Pass & Fuji Ridge
+# Mountain Drift · Hakone Pass, Fuji Ridge & Mount Haruna
 
 [**Play on Vercel**](https://hakone-mountain-drift.vercel.app/) · [GitHub Pages](https://abhimanyuthakur98.github.io/mountainDrift/)
 
@@ -6,13 +6,23 @@ Both links share a top 100 for each map and category. Click **Enter driver name*
 
 Open the driver profile in the upper left to link a guest save across devices with a private driver code. The Vercel game also supports Google and Apple when configured. [Provider setup and player save behavior](SIGN_IN.md). Offline play saves to this browser.
 
-Open [index.html](index.html) in Chrome or Edge with WebGL 2 enabled. The file includes all five cars, both courses, textures, fonts, shaders and sound synthesis. You can copy this one file to play offline. No server, login or package installation is needed.
+Open [index.html](index.html) in Chrome or Edge with WebGL 2 enabled. The file includes all five cars, all three courses, textures, fonts, shaders and sound synthesis. You can copy this one file to play offline. No server, login or package installation is needed.
 
 ![The parking overlook at Hakone Pass](assets/preview.jpg)
 
-Click the map name below the title to change roads. Hakone Pass drops 276 metres over 3.55 km with 22 bends through autumn maples. Fuji Ridge drops 197 metres over 3.02 km with 16 bends, spring blossom, three steel bridges and a longer opening straight. Both courses are fictional.
+Click the map name below the title to cycle through three fictional roads. The game remembers your last choice.
 
-Use the car arrows to cycle through unlocked cars. Start with the Nissan Skyline GT-R R34 and Mazda RX-7 FD. The R34 has stronger acceleration and a steadier chassis. The RX-7 has a shorter wheelbase, quicker steering response and more rotation on entry. Both use the same scoring rules. The game remembers the last car, route and weather on this browser. [Car models by Lexyc16, CC BY 4.0, with sources and changes](assets/cars/README.md).
+| Road | Length | Descent | Bends | Driving landmarks |
+| --- | ---: | ---: | ---: | --- |
+| Hakone Pass | 3.55 km | 276 m | 22 | Autumn maples and hillside tea houses |
+| Fuji Ridge | 3.02 km | 197 m | 16 | Spring blossom, a long opening straight and three steel bridges |
+| Mount Haruna | 4.47 km | 378 m | 27 | Summer forest, a summit ropeway and five linked hairpins with red road markings |
+
+![Linking the lakeside hairpins on Mount Haruna in the Skyline](assets/haruna-drive.jpg)
+
+The third course takes inspiration from [Mount Haruna](https://www.visit-gunma.jp/en/spots/mt-haruna/) and [Lake Haruna](https://www.visit-gunma.jp/en/spots/lake-haruna/). The layout and elevation profile were designed for drifting. Start braking on the approach to the first hairpin, roughly 1.3 km from the start, and switch directions between bends 9 and 13.
+
+Use the car arrows to cycle through unlocked cars. Start with the Nissan Skyline GT-R R34 and Mazda RX-7 FD. The R34 has stronger acceleration and a steadier chassis. The RX-7 has a shorter wheelbase, quicker steering response and more rotation on entry. Both use the same scoring rules. The game remembers the last car and weather on this browser. [Car models by Lexyc16, CC BY 4.0, with sources and changes](assets/cars/README.md).
 
 ## First run
 
@@ -66,9 +76,9 @@ The overhead sequence near **5:20** informed the quick initial rotation, the sha
 - The [parking area and roadside](src/overlook.js) use locally generated models of tiled tea houses, lanterns, bus stops, vending machines, lamp posts and silver grass. The [opening camera](src/camera.js) and menu render the same car as the timed run.
 - The [garage](src/car.js) loads the selected car on demand. The [bodywork](src/coachwork.js) uses a local clear-coat reflection on High. Projectors and moving headlights, brake lamps, exhaust flames, wheel steering and tire rotation follow the simulation.
 - Asphalt uses aggregate, procedural noise, painted lane wear, normal and roughness maps, ambient occlusion and rubber traces. High mode projects a low-resolution mirrored camera view onto the local road plane, refreshed every other frame while driving. Lite mode omits this extra pass. Rain adds moving drops, puddle ripples and spray at the rear wheels. Night replaces the warm sunlight with cool moonlight and amber pools under lamps. Reflections fade with distance as the grade changes.
-- A generated mountain panorama supplies the visible sky and the basis for a synthetic half-float HDR lighting map. Sun radiance is added in code. Directional shadows use soft filtering. Foliage uses crossed textured planes with a backlighting approximation for thin-leaf subsurface scattering.
+- The [landscape](src/landscape.js) builds terrain around each road. Nearby shrubs, boulders, broadleaf trees and forested ridges move against the distant skyline. Two generated panoramas supply the visible sky and the basis for synthetic half-float HDR lighting maps. Sun radiance is added in code. Directional shadows use soft filtering. Foliage uses crossed textured planes with a backlighting approximation for thin-leaf subsurface scattering.
 - High mode approximates volumetric shafts by sampling occlusion toward the sun in screen space. The final pass adds contact shading, highlight bloom, speed-dependent peripheral motion blur and a color grade. The rear tires leave independent smoke trails that thicken with sustained slip under power. Upward shifts under power trigger brief exhaust jets. Sparks scatter and bounce away from the contact rail. The trail, tread marks and impacts follow the rewind clock.
-- Web Audio synthesizes engine, intake, shifting, wind and tire slip. [Hakone Radio](assets/audio/README.md) adds 51 calls by two commentators, crash and high-angle slide cues and an original 48-second loop of **Redline**. The commentators react to switches, near misses, growing streaks and mistakes. The cue sheet documents the ElevenLabs voices, scripts and asset IDs. Press Esc to open the right-hand drawer. Use **Preview voice** to audition drift calls while paused and set Master, In-game, Commentary and Music levels. Short screens have a separate Audio tab. Levels persist on this browser. Commentary temporarily lowers the music.
+- Web Audio synthesizes engine, intake, shifting, wind and tire slip. [Mountain Drift Radio](assets/audio/README.md) adds 52 calls by two commentators, crash and high-angle slide cues and an original 48-second loop of **Redline**. The commentators react to switches, near misses, growing streaks and mistakes. The cue sheet documents the ElevenLabs voices, scripts and asset IDs. Press Esc to open the right-hand drawer. Use **Preview voice** to audition drift calls while paused and set Master, In-game, Commentary and Music levels. Short screens have a separate Audio tab. Levels persist on this browser. Commentary temporarily lowers the music.
 - The [artwork notes](assets/ARTWORK.md) include the built-in image generation prompts and saved texture paths. Three.js r180 and Barlow Condensed are bundled under their [MIT](vendor/THREE-LICENSE.txt) and [OFL](vendor/BARLOW-LICENSE.txt) licenses.
 
 ## Driver levels and daily challenges
@@ -84,7 +94,7 @@ The overhead sequence near **5:20** informed the quick initial rotation, the sha
 
 Each level takes 250 XP. Finish within ten minutes without rewinding to earn 100 XP plus 1 XP per 500 drift points, up to 200 XP before bonuses. Existing profiles get 100 XP for every finish saved before this update. Levels continue after the last car unlocks.
 
-The **Daily** button shows three challenges with a countdown to midnight UTC. Drift time accumulates across eligible runs. Complete the featured map score and the rotating technical goal in individual runs. Each challenge pays once per day, up to 225 XP and 700 extra credits combined. The server determines the day on submission, checks car ownership and derives all measurements from the replay. Anonymous drivers can earn the same rewards privately. The offline edition uses the device clock and a separate local save.
+The **Daily** button shows three challenges with a countdown to midnight UTC. Drift time accumulates across eligible runs. The score challenge rotates through all three maps. Complete it and the rotating technical goal in individual runs. Each challenge pays once per day, up to 225 XP and 700 extra credits combined. The server determines the day on submission, checks car ownership and derives all measurements from the replay. Anonymous drivers can earn the same rewards privately. The offline edition uses the device clock and a separate local save.
 
 ## Garage and credits
 
@@ -94,7 +104,7 @@ The [handling and upgrade definitions](src/progression.js) are shared between th
 
 ## Leaderboard
 
-`GET /api/leaderboard` defaults to Hakone. Use `?course=fuji-1` to see Fuji Ridge. Add `&class=tuned` for upgraded builds. Each course keeps separate stock and tuned records. The original `hakone-1` storage key and browser token are unchanged. Test automatic posting locally with `node build.mjs` and `node tools/test-garage.cjs`. The garage test intercepts all HTTP requests and verifies submissions against an in-memory leaderboard.
+`GET /api/leaderboard` defaults to Hakone. Use `?course=fuji-1` for Fuji Ridge or `?course=haruna-1` for Mount Haruna. Add `&class=tuned` for upgraded builds. Each course keeps separate stock and tuned records. The original `hakone-1` storage key and browser token are unchanged. Test automatic posting locally with `node build.mjs` and `node tools/test-garage.cjs`. The garage test intercepts all HTTP requests and verifies submissions against an in-memory leaderboard.
 
 The server repeats the recorded 120 Hz input changes with the same course, car, owned parts and assist settings. It computes the results itself and keeps only the best 100 per category in a separate private Vercel Blob for each course. Each player's best time and highest score can come from different attempts. Ties use the other metric. The stored records contain the nickname, a pseudonymous driver ID, car and the two values. Raw inputs are discarded after verification.
 
@@ -115,6 +125,6 @@ Use Node 22 or newer. Run `npm ci`, then `npm test` and `npm run build:web` to p
 
 Edit the files in `src/` and rebuild the standalone page with `node build.mjs`. The build accepts a path to esbuild in the `ESBUILD` environment variable, a workspace copy at `.work/package/esbuild.exe`, or the esbuild package installed by `npm install`.
 
-Run `node tools/test-phase3.mjs` for offline OAuth fixtures, save conflicts, all five cars on both roads, migration, paint, level locks and daily reward validation. Run `node tools/test-drive.mjs` for the physics, scoring, impact, recovery and route tests. Run `node tools/test-browser.cjs` with Playwright installed and a Chromium browser available. The optional `CHROME_PATH` variable selects a Chrome executable. Set `HIGH=1` for a full High graphics run, or leave it unset for the Lite run. Both start in High mode and test switching quality. This test uses a controlled clock to replay keyboard inputs through the packaged game and checks for a complete run, a ×5 multiplier, the rewind limit, restart and console errors.
+Run `node tools/test-phase3.mjs` for offline OAuth fixtures, save conflicts, all five cars on all three roads, migration, paint, level locks and daily reward validation. Run `node tools/test-drive.mjs` for the physics, scoring, impact, recovery and route tests. Run `node tools/test-browser.cjs` with Playwright installed and a Chromium browser available. The optional `CHROME_PATH` variable selects a Chrome executable. Set `HIGH=1` for a full High graphics run, or leave it unset for the Lite run. Both start in High mode and test switching quality. This test uses a controlled clock to replay keyboard inputs through the packaged game and checks for a complete run, a ×5 multiplier, the rewind limit, restart and console errors.
 
 The study can be regenerated with Python, NumPy and OpenCV. Run `python tools/analyze.py`, then `python tools/corner.py`, then `node tools/build-study.mjs` from the project root. The source MP4 is read only. Frame numbering begins at zero and timestamps are based on 24000/1001 fps. The nose and tail measurements in `tools/corner.py` apply only to this clip.
