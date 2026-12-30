@@ -1,7 +1,7 @@
 import { T } from './mesh.js'
 import { at, grade, clamp, mix } from './drive.js'
 import { weather, rainfall } from './weather.js'
-import fuji from '../assets/packed/fuji.webp'
+import { mistShader, mistField } from './mist.js'
 
 const pi = Math.PI
 export const skyTexture = { value: null }
@@ -179,11 +179,17 @@ export function pipeline(canvas, sky) {
   const reflection = { map: { value: mirror.texture }, matrix: { value: mat }, amount: { value: 1 } }
   const quadCamera = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   const uniforms = {
+    ...weather,
+    windMap: { value: mistField() },
+    fromClip: { value: new T.Matrix4() },
+    viewer: { value: camera.position },
+    lightDir: { value: sunDir },
     frame: { value: dest.texture },
     depthBuffer: { value: depth },
     pixels: { value: new T.Vector2() },
     sun: { value: new T.Vector3() },
     speed: { value: 0 },
+    impact: { value: 0 },
     aspect: { value: 1 },
     rays: { value: 1 },
   }
@@ -194,7 +200,7 @@ export function pipeline(canvas, sky) {
       vertexShader: `varying vec2 v;
     void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
       fragmentShader: `uniform sampler2D frame;
-    uniform float speed,aspect,rays;uniform vec3 sun;varying vec2 v;
+    uniform float speed,aspect,rays,impact;uniform vec3 sun;varying vec2 v;
     uniform sampler2D depthBuffer;
     uniform vec2 pixels;
     float eyeDepth(vec2 st){
@@ -219,6 +225,7 @@ export function pipeline(canvas, sky) {
       }
       return 1.-shade*.083;
     }
+    ${mistShader}
     void main(){
       vec2 dv=v-vec2(.5,.52);vec3 c=texture2D(frame,v).rgb;
       float edge=smoothstep(.14,.54,length(dv*vec2(1.,.7)));
@@ -227,8 +234,8 @@ export function pipeline(canvas, sky) {
         for(int i=1;i<6;i++)c+=texture2D(frame,v-trail*float(i)).rgb;
         c/=6.;
       }
+      float z=eyeDepth(v);
       if(rays>0.){
-        float z=eyeDepth(v);
         if(z<37.) c*=mix(cavity(v,z),1.,smoothstep(17.,37.,z));
         // Small highlight halo on sunlit metal and light lenses.
         vec3 glow=vec3(0.);
@@ -252,6 +259,7 @@ export function pipeline(canvas, sky) {
         }
         c+=vec3(1.,.57,.25)*shaft*.013*exp(-r*2.3)*sun.z;
       }
+      c=mountainMist(c,z);
       // Gentle shoulder on highlights, cool shadow lift and warm midtones.
       c=max(vec3(0.),c);
       c*=1.054;
@@ -265,6 +273,9 @@ export function pipeline(canvas, sky) {
       c*=1.-.31*dot(dv,dv);
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
+      // Use the existing full-screen pass for the rail flash.
+      float edgeHit=smoothstep(.26,.71,length(v-.5));
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(1.,.188,.063),edgeHit*impact*.53);
     }`,
     }),
   )
@@ -287,8 +298,10 @@ export function pipeline(canvas, sky) {
     dest.setSize(Math.floor(w * px), Math.floor(h * px))
     mirror.setSize(480, Math.round((480 * h) / w))
     reflection.amount.value = low ? 0 : 1
-    if (low) sun.castShadow = false
-    else sun.castShadow = true
+    // Keep the light layout stable when changing quality. Removing the
+    // caster forces every material to link a second shader on the next run.
+    renderer.shadowMap.autoUpdate = !low
+    sun.shadow.intensity = low ? 0 : 1
     frame = 0
     lastProbe = -100
   }
@@ -326,6 +339,7 @@ export function pipeline(canvas, sky) {
       .copy(sun.target.position)
       .addScaledVector(new T.Vector3(-0.42, 0.367, -0.88).normalize(), 76)
     camera.updateMatrixWorld()
+    uniforms.fromClip.value.extractRotation(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
     local.enabled.value = quality === 'High' ? 1 : 0
     if (car?.visible && quality === 'Lite') lastProbe = -100
     if (car?.visible && quality === 'High' && (Math.abs(p.s - lastProbe) > 0.1 || frame === 1)) {
@@ -377,9 +391,9 @@ export function pipeline(canvas, sky) {
       vis * (1 - weather.night.value - weather.rain.value),
     )
     uniforms.speed.value = clamp((p.speed - 13) / 31)
+    uniforms.impact.value = parked ? 0 : clamp(p.hit)
     renderer.setRenderTarget(null)
     renderer.render(quad, quadCamera)
   }
   return { camera, scene, draw, resize, reflection, local, attach, atmosphere }
 }
-export const skyURL = fuji

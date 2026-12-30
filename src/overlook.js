@@ -1,5 +1,6 @@
 import { T, mesh, paint, basic, texture, box, cylinder, beam, batch, glow, surface } from './mesh.js'
-import { random, at } from './drive.js'
+import { facades, gallery, gable, toro, storehouse } from './architecture.js'
+import { random, at, activeTrack } from './drive.js'
 
 function placard(word, bg, fg, vertical = false) {
   const map = texture(vertical ? 192 : 768, vertical ? 768 : 192, (c, w, h) => {
@@ -62,7 +63,7 @@ function drinks() {
 
 export function details() {
   return {
-    wood: paint(0x653629, 0.76),
+    ...facades(),
     eave: paint(0x281919, 0.78),
     tile: paint(0x30303a, 0.36, 0.31),
     plaster: paint(0xe0c5a1, 0.87),
@@ -71,7 +72,7 @@ export function details() {
     machine: paint(0xb20c0d, 0.29, 0.31),
     sales: drinks(),
     paper: paint(0xffdab2, 0.7, 0, { emissive: 0xff953c, emissiveIntensity: 0.76 }),
-    lantern: paint(0xdc2615, 0.5, 0, { emissive: 0xff3108, emissiveIntensity: 1.45 }),
+    inn: placard('山の宿', '#452e23', '#ffe3b3'),
     parking: basic(0xffffff, {
       map: texture(256, 256, (c) => {
         c.fillStyle = '#1852a0'
@@ -133,7 +134,12 @@ function panel(g, mat, x, y, z, w, h) {
   return mesh(g, new T.PlaneGeometry(w, h), mat, x, y, z, false)
 }
 
-function teaHouse(g, m, shop = false) {
+function teaHouse(g, m, shop = false, inn = false) {
+  const rise = inn ? 2.5 : 0
+  if (inn) gallery(g, m)
+  for (let i = 0; i < 2; i++)
+    box(g, m.sill, 0, 0.04 + 0.093 * i, 3.55 - i * 0.31, 3.67 - i * 0.41, 0.182, 0.398)
+  for (const side of [-1, 1]) toro(g, m, side * 2.62, 3.36)
   box(g, m.sill, 0, -0.85, 0, 8, 2, 4.74)
   box(g, m.plaster, 0, 1.61, 0, 7.8, 3.12, 4.42)
   box(g, m.wood, 0, 0.19, 2.51, 8.35, 0.17, 1.21)
@@ -144,7 +150,9 @@ function teaHouse(g, m, shop = false) {
     for (let j = -2; j <= 2; j++) box(g, m.wood, x + j * 0.169, 1.5, 2.382, 0.028, 1.84, 0.052)
     for (let j = -2; j <= 2; j++) box(g, m.eave, x, 1.5 + j * 0.311, 2.394, 1, 0.03, 0.039)
     box(g, m.wood, x, 0.49, 2.387, 0.952, 0.36, 0.09)
-    if (Math.abs(i) < 2) box(g, m.cloth, x, 2.01, 2.613, 1.033, 0.775, 0.046)
+    if (Math.abs(i) < 2)
+      box(g, inn ? m.bath : shop ? m.soba : m.tea, x, 1.91, 2.687, 1.01, 0.83, 0.046).rotation.x =
+        -0.08 + i * 0.057
   }
   for (let i = -4; i <= 4; i++) box(g, m.eave, i * 0.969, 1.63, 2.45, 0.115, 3.06, 0.13)
   for (const d of [-1, 1]) {
@@ -160,14 +168,15 @@ function teaHouse(g, m, shop = false) {
     }
     for (let y = 0.22; y < 0.94; y += 0.172) box(g, m.wood, 3.928 * d, y, 0, 0.065, 0.158, 4.43)
     // Tiled pitched roof with exposed rafters, verge trim and capped ridge.
+    gable(g, m, d * 3.9, rise)
     const slope = d * 0.374
-    box(g, m.eave, 0, 3.301, d * 1.55, 8.76, 0.21, 3.52).rotation.x = slope
-    box(g, m.tile, 0, 3.45, d * 1.55, 8.9, 0.152, 3.56).rotation.x = slope
+    box(g, m.eave, 0, rise + 3.301, d * 1.55, 8.76, 0.21, 3.52).rotation.x = slope
+    box(g, m.tile, 0, rise + 3.45, d * 1.55, 8.9, 0.152, 3.56).rotation.x = slope
     for (let x = -4.32; x <= 4.33; x += 0.27) {
-      box(g, m.tile, x, 3.542, d * 1.55, 0.103, 0.093, 3.57).rotation.x = slope
-      box(g, m.wood, x, 2.66, d * 2.85, 0.092, 0.124, 0.687).rotation.x = slope
+      box(g, m.tile, x, rise + 3.542, d * 1.55, 0.103, 0.093, 3.57).rotation.x = slope
+      box(g, m.wood, x, rise + 2.66, d * 2.85, 0.092, 0.124, 0.687).rotation.x = slope
     }
-    box(g, m.tile, 0, 2.85, d * 3.25, 9, 0.18, 0.17)
+    box(g, m.tile, 0, rise + 2.85, d * 3.25, 9, 0.18, 0.17)
     for (let i = 0; i < 3; i++) {
       const x = d * (1.84 + i * 0.795)
       const lamp = mesh(g, new T.SphereGeometry(0.221, 16, 12), m.lantern, x, 2.013, 2.926)
@@ -177,9 +186,9 @@ function teaHouse(g, m, shop = false) {
       panel(g, m.aura, x, 2.01, 3.18, 1.12, 1.36)
     }
   }
-  box(g, m.tile, 0, 4.147, 0, 9.15, 0.28, 0.345)
+  box(g, m.tile, 0, rise + 4.147, 0, 9.15, 0.28, 0.345)
   box(g, m.eave, 0, 2.433, 3.337, 2.987, 0.718, 0.21)
-  panel(g, shop ? m.shop : m.sign, 0, 2.433, 3.455, 2.867, 0.644)
+  panel(g, inn ? m.inn : shop ? m.shop : m.sign, 0, 2.433, 3.455, 2.867, 0.644)
   cylinder(g, m.sill, 4.56, 1.32, 2.97, 0.037, 3.18)
   panel(g, m.flag, 4.89, 1.63, 2.97, 0.62, 2.34)
 }
@@ -249,7 +258,17 @@ function shelter(g, m) {
   }
   for (let i = -1; i < 2; i++) box(g, m.wood, 0, 0.553, i * 0.184, 3.5, 0.09, 0.151)
   box(g, m.light, 0, 2.43, 0.202, 2.121, 0.056, 0.138)
-  panel(g, m.stop, 0, 1.72, -0.801, 2.24, 0.624)
+  box(g, m.eave, 0, 3.005, 0, 5.2, 0.19, 0.28)
+  for (let i = -9; i <= 9; i++) box(g, m.eave, i * 0.216, 1.238, -0.802, 0.038, 2.477, 0.064)
+  for (const side of [-1, 1]) {
+    beam(g, m.wood, [side * 1.94, 1.71, 0.86], [side * 1.31, 2.39, 0.86], 0.103)
+    for (let i = 0; i < 5; i++) box(g, m.wood, side * 1.97, 0.82, (i - 2) * 0.34, 0.071, 1.53, 0.061)
+    box(g, m.wood, side * 1.97, 1.573, 0, 0.096, 0.087, 1.875)
+    box(g, m.eave, side * 1.512, 1.52, -0.754, 0.509, 0.811, 0.119)
+    panel(g, m.timetable, side * 1.512, 1.52, -0.684, 0.471, 0.76)
+  }
+  box(g, m.eave, 0, 1.72, -0.753, 2.37, 0.747, 0.105)
+  panel(g, m.stop, 0, 1.72, -0.691, 2.24, 0.624)
   cylinder(g, m.zinc, 2.784, 1.143, 1, 0.044, 2.526)
   panel(g, m.bus, 2.784, 2.23, 1.055, 0.842, 0.842)
 }
@@ -259,11 +278,19 @@ export function roadside(g, m, from, wallHeight, buildingSide, sitesAlongRoad = 
   for (const s of sitesAlongRoad) {
     if (s < from || s >= from + 88) continue
     const side = buildingSide(s)
-    const isStop = sitesAlongRoad.indexOf(s) % 3 === 1
+    const index = sitesAlongRoad.indexOf(s)
+    const isStop = index % 3 === 1
+    const inn = index % 6 === 0
+    const kura = index % 6 === 3
+    const soba = (index % 6 === 2) !== (activeTrack.id === 'haruna-1')
     const p = at(s, side * (isStop ? 8.62 : 10.96), wallHeight(s, side) + 0.12)
     place(
       g,
-      (c) => (isStop ? shelter(c, m) : teaHouse(c, m, s % 2 === 0)),
+      (c) => {
+        if (isStop) shelter(c, m)
+        else if (kura) storehouse(c, m)
+        else teaHouse(c, m, soba, inn)
+      },
       p.x,
       p.y,
       p.z,
@@ -323,11 +350,11 @@ export function parkingLot(scene, m, tree, cedar) {
     [11, 11, -0.22, 14.3, true],
     [4, -4.8, -0.19, 1.65, true],
   ]) {
-    tree(lot, m.leaves, r, s, d, h, H, gold)
+    tree(lot, r, s, d, h, H, gold)
   }
   for (let i = 0; i < 24; i++) {
     const x = (i % 2 ? 1 : -1) * (4.8 + 12 * r())
-    cedar(lot, m.fir, r, 11 + 17 * r(), x, -10, 9 + 10 * r())
+    cedar(lot, r, 11 + 17 * r(), x, -10, 9 + 10 * r())
   }
   const tufts = Array.from({ length: 120 }, () => ({ x: 16 * r() - 9, y: 0.05, z: -6.68 + r() * 0.41 }))
   meadow(lot, m, r, tufts)

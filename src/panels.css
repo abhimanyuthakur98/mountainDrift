@@ -8,8 +8,8 @@
   touch-action: pan-y;
 }
 body:has(#board[open]) #menu,
-#hud[inert] > :not(header),
-#hud[inert] #topRight {
+#hud[inert]:not(.preparing) > :not(header),
+#hud[inert]:not(.preparing) #topRight {
   visibility: hidden;
 }
 .panel {
@@ -504,12 +504,12 @@ body:has(#board[open]) #menu,
   }
 }
 @media (max-width: 1000px) {
-  #hud[inert] #clock {
+  #hud[inert]:not(.preparing) #clock {
     visibility: hidden;
   }
 }
 @media (max-width: 620px) {
-  #hud[inert] header {
+  #hud[inert]:not(.preparing) header {
     visibility: hidden;
   }
 }

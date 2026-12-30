@@ -152,6 +152,31 @@ function nav(p) {
   c.fill()
   c.restore()
 }
+// Force the first paint of the instruments, grade and points while loading.
+// Hidden elements alone never rasterize. Keep the samples out of live regions.
+export function prepareHud(p) {
+  const panel = $('hud')
+  panel.classList.add('preparing')
+  panel.inert = true
+  hud(p)
+  const samples = {
+    rating: 'Good',
+    unbanked: '+100',
+    multiplier: '×1',
+    angle: '14° Slide',
+    bonus: 'Linked',
+    message: 'Banked',
+  }
+  for (const [id, label] of Object.entries(samples)) $(id).textContent = label
+  $('turn').lastElementChild.textContent = 'Hairpin'
+  return () => {
+    for (const id of Object.keys(samples)) $(id).textContent = ''
+    $('turn').lastElementChild.textContent = ''
+    panel.classList.remove('preparing')
+    panel.inert = false
+  }
+}
+
 let until = 0
 export function message(s, seconds = 1.2) {
   $('message').textContent = s
@@ -180,7 +205,6 @@ export function hud(p) {
       Math.ceil(approaching.start - p.s) +
       ' m'
   } else warn.style.opacity = 0
-  $('impact').style.opacity = p.hit * 0.74
   if (p.bank) {
     const grade = rating(p)
     if (combo.dataset.grade !== grade) {

@@ -2,11 +2,9 @@ import { T, texture, paint, basic } from './mesh.js'
 import { random, mix, clamp } from './drive.js'
 import { weather } from './weather.js'
 import { sunDir } from './render.js'
-import maples from '../assets/packed/maples.webp'
 import roadURL from '../assets/packed/asphalt.webp'
 import stoneURL from '../assets/packed/stone.webp'
-import cedarURL from '../assets/packed/cedars.webp'
-export { maples, roadURL, stoneURL, cedarURL }
+export { roadURL, stoneURL }
 
 function noise(seed) {
   const rand = random(seed),
@@ -240,10 +238,46 @@ function barrier() {
   })
   return paint(0xf3f2f0, 0.34, 0.48, { map: tile(t), side: T.DoubleSide })
 }
-function leaves(tex, evergreen = false) {
+// Mottled loam and fine moss beneath the trees. The grass uses the neutral
+// texel at (0,0) so that its per-vertex tints survive the shared batch.
+function forestFloor() {
+  const patch = noise(711)
+  const r = random(271)
+  const map = texture(512, 512, (c, w, h) => {
+    const image = c.createImageData(w, h)
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const u = x / w,
+          v = y / h
+        const a = patch(u, v, 8) * 0.42 + patch(u, v, 32) * 0.33 + patch(u, v, 128) * 0.25
+        const grit = r() - 0.5
+        const t = clamp(0.38 + 0.73 * a + grit * 0.45)
+        const offset = (y * w + x) * 4
+        image.data[offset] = t * (237 + 18 * a)
+        image.data[offset + 1] = t * (205 + 65 * a)
+        image.data[offset + 2] = t * (195 + 54 * a)
+        image.data[offset + 3] = 255
+      }
+    c.putImageData(image, 0, 0)
+    for (let i = 0; i < 3200; i++) {
+      c.fillStyle = r() < 0.6 ? '#35281894' : '#eed687ac'
+      c.beginPath()
+      c.ellipse(r() * w, r() * h, 0.7, 1 + r() * 2, 6.28 * r(), 0, 6.29)
+      c.fill()
+    }
+    for (const x of [-1, w - 1])
+      for (const y of [-1, h - 1]) {
+        c.fillStyle = '#bcbcbc'
+        c.fillRect(x, y, 2, 2)
+      }
+  })
+  return paint(0xffffff, 1, 0, { map: tile(map), vertexColors: true, side: T.DoubleSide })
+}
+
+function leaves(tex) {
   // Backlighting through thin leaves approximates subsurface scattering.
   const mat = basic(0xffffff, { map: tex, side: T.DoubleSide, alphaTest: 0.39, vertexColors: true })
-  mat.customProgramCacheKey = () => (evergreen ? 'cedars' : 'seasonal')
+  mat.customProgramCacheKey = () => 'understory'
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, weather)
     shader.uniforms.sunDir = { value: sunDir }
@@ -262,22 +296,6 @@ function leaves(tex, evergreen = false) {
       float through=pow(max(dot(normalize(look),sunDir),0.),5.);
       float natural=dot(diffuseColor.rgb,vec3(.23,.62,.15));
       diffuseColor.rgb=mix(vec3(natural),diffuseColor.rgb,.88);
-      ${
-        evergreen
-          ? ''
-          : `if(summer>.5){
-       float leaf=diffuseColor.r*.6+natural*.67;
-       float silhouette=smoothstep(.013,.086,leaf);
-       vec3 green=vec3(.25,.62,.124)*leaf+vec3(.28,.20,.045)*leaf*leaf;
-       diffuseColor.rgb=mix(diffuseColor.rgb,green,silhouette);
-      } else if(spring>.5){
-       // Use the source leaves' local contrast for the petals and retain dark bark.
-       float bloom=clamp(diffuseColor.r*.86+natural*.48,0.,1.);
-       vec3 pink=vec3(1.05,.58,.7)*bloom+vec3(.01,.008,.014);
-       pink+=vec3(.02,.3,.21)*pow(bloom,3.);
-       diffuseColor.rgb=mix(diffuseColor.rgb,pink,smoothstep(.025,.15,bloom));
-      }`
-      }
       diffuseColor.rgb*=vec3(.56,.64,.73)+vec3(.58,.46,.22)*through;
       // Filtered light across the canopy. Positions are stable as the car moves.
       vec3 branch=look+cameraPosition;
@@ -290,21 +308,18 @@ function leaves(tex, evergreen = false) {
   }
   return mat
 }
-export function materialSet({ leafMap, roadMap, stoneMap, cedarMap, understory, broad }, reflection) {
+export function materialSet({ roadMap, stoneMap, understory }, reflection) {
   return {
     asphalt: asphalt(reflection, roadMap),
     wall: blocks(stoneMap),
-    fir: leaves(cedarMap, true),
-    brush: leaves(understory, true),
-    broad: leaves(broad, true),
+    brush: leaves(understory),
     mirror: paint(0xa5bbca, 0.135, 0.88, { envMapIntensity: 1.12 }),
     rim: paint(0xe95010, 0.35, 0.2),
     iron: paint(0x36383a, 0.68, 0.43),
     basalt: paint(0x807865, 0.91, 0.01, { map: stoneMap, vertexColors: true, side: T.DoubleSide }),
-    leaves: leaves(leafMap),
     white: paint(0xf5f0d9, 0.7),
     yellow: paint(0xff981c, 0.56),
-    ground: paint(0xffffff, 1, 0, { vertexColors: true, side: T.DoubleSide }),
+    ground: forestFloor(),
     metal: barrier(),
     zinc: paint(0x878583, 0.41, 0.48),
     dark: paint(0x424045, 0.7),

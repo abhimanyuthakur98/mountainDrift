@@ -1,8 +1,8 @@
 # Mountain Drift artwork
 
-The nine project textures were made with the built-in image generation tool. The game wraps the mountain panoramas around the courses and derives HDR lighting from them. Sections of the tree and understory textures appear on intersecting planes. The canopy follows the contours of the surrounding hills. The asphalt and stone images supply surface detail for the road and walls. The game generates the geometry, instruments, smoke, road markings and decals.
+The nine project textures were made with the built-in image generation tool. The game wraps the mountain panoramas around the courses and derives HDR lighting from them. The [3D forest](../src/forest.js) generates bark, leaf and needle textures at startup. The earlier whole-tree images (maples, cedars and broadleaf) remain here as source artwork. Only the understory uses textured fans near the road. The canopy follows the contours of the surrounding hills. The asphalt and stone images supply surface detail for the road and walls. The game generates the geometry, instruments, smoke, road markings and decals.
 
-The original PNGs are kept here. After changing a texture, run `node tools/pack-scenery.mjs` with Playwright and Chromium installed, or set `CHROME_PATH` to your Chrome executable. It writes full-resolution WebP textures to [packed](packed/) at quality 0.94. Both builds use these files directly.
+The original PNGs are kept here. After changing a texture, run `node tools/pack-scenery.mjs` with Playwright and Chromium installed, or set `CHROME_PATH` to your Chrome executable. It writes full-resolution WebP textures to [packed](packed/) at quality 0.94. Both builds import the six active textures from this directory.
 
 ## [haruna.png](haruna.png)
 

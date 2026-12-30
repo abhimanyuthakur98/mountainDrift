@@ -216,6 +216,28 @@ async function test() {
     await tick(3)
     assert.equal(await read('distance'), '4.47')
     await shot('haruna')
+    // With a stationary camera and car, wind and drifting mist should
+    // still change the forest and lake while the race clock stays at zero.
+    const moved = await page.evaluate(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 192
+      canvas.height = 108
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })
+      const capture = (frames) => {
+        tick(frames)
+        ctx.drawImage(document.getElementById('game'), 0, 0, 192, 108)
+        return ctx.getImageData(0, 19, 192, 33).data
+      }
+      const a = capture(1)
+      const b = capture(36)
+      let changed = 0
+      for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i + 1] - b[i + 1]) > 1) changed++
+      return changed
+    })
+    assert.ok(moved > 100, 'Expected movement in the mountain view at idle')
+    assert.equal(await read('time'), '00:00.000')
+    assert.equal(await read('unbanked'), '')
+    assert.equal(await page.locator('#hud').evaluate((el) => el.inert), false)
     await k.press('Escape')
     await click('toHome')
     await click('brand')

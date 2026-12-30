@@ -15,15 +15,15 @@ import {
 } from './drive.js'
 import harunaURL from '../assets/packed/haruna.webp'
 import undergrowthURL from '../assets/packed/understory.webp'
-import broadURL from '../assets/packed/broadleaf.webp'
 import canopyURL from '../assets/packed/canopy.webp'
 import { mapPicker } from './maps.js'
-import { pipeline, skyURL } from './render.js'
-import { maples, roadURL, stoneURL, cedarURL } from './materials.js'
+import { pipeline } from './render.js'
+import skyURL from '../assets/packed/fuji.webp'
+import { roadURL, stoneURL } from './materials.js'
 import { buildWorld } from './world.js'
 import { overlook, approach } from './camera.js'
 import { makeCar, garage, loadPanels } from './car.js'
-import { $, hud, message, time, points } from './hud.js'
+import { $, hud, prepareHud, message, time, points } from './hud.js'
 import { sound, effects } from './effects.js'
 
 import { record, quantize } from './replay.js'
@@ -44,35 +44,19 @@ async function boot() {
     if (preferred === 'fd') selected = preferred
   } catch {}
   const loader = new T.TextureLoader()
-  const [sky, leafMap, roadMap, stoneMap, cedarMap, panels, haruna, understory, canopy, broad] =
-    await Promise.all([
-      loader.loadAsync(skyURL),
-      loader.loadAsync(maples),
-      loader.loadAsync(roadURL),
-      loader.loadAsync(stoneURL),
-      loader.loadAsync(cedarURL),
-      loadPanels(selected),
-      loader.loadAsync(harunaURL),
-      loader.loadAsync(undergrowthURL),
-      loader.loadAsync(canopyURL),
-      loader.loadAsync(broadURL),
-      document.fonts.load('italic 800 18px Race'),
-      document.fonts.load('700 18px Race'),
-    ])
-  broad.colorSpace =
-    haruna.colorSpace =
-    understory.colorSpace =
-    canopy.colorSpace =
-    sky.colorSpace =
-    leafMap.colorSpace =
-    cedarMap.colorSpace =
-      T.SRGBColorSpace
-  leafMap.anisotropy =
-    cedarMap.anisotropy =
-    understory.anisotropy =
-    canopy.anisotropy =
-    broad.anisotropy =
-      4
+  const [sky, roadMap, stoneMap, panels, haruna, understory, canopy] = await Promise.all([
+    loader.loadAsync(skyURL),
+    loader.loadAsync(roadURL),
+    loader.loadAsync(stoneURL),
+    loadPanels(selected),
+    loader.loadAsync(harunaURL),
+    loader.loadAsync(undergrowthURL),
+    loader.loadAsync(canopyURL),
+    document.fonts.load('italic 800 18px Race'),
+    document.fonts.load('700 18px Race'),
+  ])
+  haruna.colorSpace = understory.colorSpace = canopy.colorSpace = sky.colorSpace = T.SRGBColorSpace
+  understory.anisotropy = canopy.anisotropy = 4
   canopy.wrapS = T.MirroredRepeatWrapping
   const {
     scene,
@@ -84,9 +68,9 @@ async function boot() {
     attach,
     atmosphere,
   } = pipeline($('game'), sky)
-  const { populate, lot, course, changeCourse } = buildWorld(
+  const { populate, lot, course, prepareOpening, changeCourse, updateForest } = buildWorld(
     scene,
-    { leafMap, roadMap, stoneMap, cedarMap, haruna, understory, canopy, broad },
+    { roadMap, stoneMap, haruna, understory, canopy },
     reflection,
     sky,
   )
@@ -690,6 +674,7 @@ async function boot() {
   // Only advance the idle offset outside the timed run. Rain follows the
   // same clock as the car when driving, paused or winding backwards.
   function draw(driver) {
+    updateForest(driver.s, quality)
     renderFrame(driver, idle + driver.elapsed)
   }
   function redraw() {
@@ -724,6 +709,7 @@ async function boot() {
     if (mode === 'home') {
       if (document.hidden) return
       idle += dt
+      prepareOpening()
       redraw()
       $('loader').hidden = true
       if (!ranks.open && !maps.open && navigator.getGamepads?.()?.[0]?.buttons[9]?.pressed) restart()
@@ -813,10 +799,21 @@ async function boot() {
   stage(false)
   populate(0)
   pose(0, 0)
+  // Prime the colored particle instances and exhaust while the loader
+  // covers the canvas. The first shift or rail hit used to link mid-run.
+  const warmup = { ...p, speed: 16, shift: 0.09, power: 0.7, hit: 0.4, offset: 1 }
+  car.update(warmup, rig, lights)
+  fx.update(warmup, 0)
   draw(p)
-  stage(true)
-  redraw()
-  requestAnimationFrame(loop)
+  fx.clear()
+  const clearHud = prepareHud(p)
+  requestAnimationFrame(() => {
+    requestAnimationFrame((now) => {
+      clearHud()
+      stage(true)
+      loop(now)
+    })
+  })
 }
 boot().catch((e) => {
   console.error(e)
