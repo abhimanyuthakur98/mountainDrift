@@ -82,7 +82,53 @@ async function test() {
     await tick(3)
     assert.equal(await page.locator('#home').isVisible(), true)
     assert.equal(await page.locator('#hud').isVisible(), false)
+    // Check visible main actions and actual hit targets, even in phone landscape.
+    for (const [width, height] of [
+      [320, 568],
+      [390, 844],
+      [568, 320],
+      [844, 390],
+      [768, 700],
+      [1280, 720],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await tick(2)
+      const actions = await page.locator('#setupChoices button, #startRun').evaluateAll((buttons) =>
+        buttons.map((b) => {
+          const { left, top, right, bottom, width, height } = b.getBoundingClientRect()
+          const hit = document.elementFromPoint(left + width / 2, top + height / 2)
+          return [
+            b.id,
+            b.contains(hit) && left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight,
+            b.innerText.split('\n')[0].trim(),
+          ]
+        }),
+      )
+      assert.deepEqual(
+        actions,
+        [
+          ['brand', true, 'CHANGE MAP'],
+          ['changeCar', true, 'CHANGE CAR'],
+          ['garageButton', true, 'UPGRADES'],
+          ['startRun', true, 'START RUN'],
+        ],
+        width + 'x' + height,
+      )
+      if (width === 390 || width === 568) await shot('menu-' + width)
+    }
     await shot('home')
+    const pickMap = async (id) => {
+      const option = page.locator('[data-map="' + id + '"]')
+      await option.evaluate((b) => b.click())
+      assert.equal(await page.locator('#mapPicker').isVisible(), false)
+      assert.equal(await option.getAttribute('aria-pressed'), 'true')
+    }
+    const pickCar = async (id) => {
+      await click('changeCar')
+      assert.equal(await page.locator('#carsPage').isVisible(), true)
+      await page.locator('[data-car="' + id + '"]').evaluate((b) => b.click())
+      await page.waitForFunction(() => !document.getElementById('tuning').open, null, { polling: 50 })
+    }
     assert.equal(await read('badge'), 'R34')
     await click('profileButton')
     await k.type('Wren')
@@ -93,6 +139,7 @@ async function test() {
     await tick(2)
     assert.equal((await read('classLabel')).toLowerCase(), 'stock')
     assert.equal(await page.locator('#garageParts .part').count(), 5)
+    assert.equal(await page.locator('#tunePage').isVisible(), true)
     await shot('garagePanel')
     const chooseTab = (tab) => page.locator('[data-tab="' + tab + '"]').evaluate((b) => b.click())
     await chooseTab('cars')
@@ -107,7 +154,9 @@ async function test() {
       await tick(2)
       await shot(id)
     }
-    await chooseTab('paint')
+    await click('closeGarage')
+    await click('paintButton')
+    assert.equal(await page.locator('#paintPage').isVisible(), true)
     assert.equal(await page.locator('#paints button').count(), 12)
     if (!process.env.GAME_URL) {
       await page.locator('[data-paint="7"]').evaluate((b) => b.click())
@@ -124,8 +173,22 @@ async function test() {
     await shot('daily')
     await click('closeGarage')
     await click('brand')
+    assert.equal(await page.locator('#mapList button').count(), 3)
+    assert.equal(await page.locator('#mapList [aria-pressed=true]').getAttribute('data-map'), 'hakone-1')
+    for (const img of await page.locator('#mapList img').all())
+      await img.evaluate((image) => image.decode())
+    await tick(2)
+    await page.waitForTimeout(220)
+    await shot('maps')
+    await k.press('w')
+    assert.equal(await page.locator('#mapPicker').isVisible(), true)
+    await k.press('Escape')
+    assert.equal(await page.locator('#mapPicker').isVisible(), false)
+    assert.equal(await read('routeLength'), '3.55 KM')
+    await click('brand')
+    await pickMap('fuji-1')
     assert.equal(await read('routeLength'), '3.02 KM')
-    await click('changeCar')
+    await pickCar('fd')
     await page.waitForFunction(() => document.getElementById('badge').textContent === 'FD', null, {
       polling: 50,
     })
@@ -139,11 +202,11 @@ async function test() {
     await k.press('Escape')
     await click('toHome')
     await click('brand')
+    assert.match(await page.locator('[data-map="haruna-1"]').innerText(), /378 M DESCENT/)
+    await pickMap('haruna-1')
     assert.equal(await read('routeLength'), '4.47 KM')
     assert.match(await read('brand'), /MOUNT HARUNA/i)
     assert.equal(await read('bendCount'), '27 BENDS')
-    assert.equal(await read('descent'), '378 M DESCENT')
-    assert.equal(await read('routeIndex'), '03 / 03')
     await tick(3)
     await shot('haruna-menu')
     await click('startRun')
@@ -156,7 +219,8 @@ async function test() {
     await k.press('Escape')
     await click('toHome')
     await click('brand')
-    await click('changeCar')
+    await pickMap('hakone-1')
+    await pickCar('r34')
     await tick(2)
     assert.equal(await read('badge'), 'R34')
     assert.equal(await read('routeLength'), '3.55 KM')
@@ -204,6 +268,15 @@ async function test() {
     assert.equal(await page.locator('#lights').getAttribute('aria-pressed'), 'true')
     await click('toHome')
     await page.setViewportSize({ width: 390, height: 844 })
+    await click('garageButton')
+    await page.waitForTimeout(240)
+    const lastPart = await page.locator('[data-part="4"]').boundingBox()
+    assert(
+      lastPart && lastPart.y + lastPart.height <= 844,
+      'All five upgrades should fit on a portrait phone',
+    )
+    await shot('mobile-parts')
+    await click('closeGarage')
     await page.locator('[data-sky="rain"]').evaluate((el) => el.click())
     await tick(3)
     await shot('rain-mobile')

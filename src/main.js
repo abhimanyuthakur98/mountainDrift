@@ -12,12 +12,12 @@ import {
   activeTrack,
   selectTrack,
   trackFor,
-  tracks,
 } from './drive.js'
 import harunaURL from '../assets/packed/haruna.webp'
 import undergrowthURL from '../assets/packed/understory.webp'
 import broadURL from '../assets/packed/broadleaf.webp'
 import canopyURL from '../assets/packed/canopy.webp'
+import { mapPicker } from './maps.js'
 import { pipeline, skyURL } from './render.js'
 import { maples, roadURL, stoneURL, cedarURL } from './materials.js'
 import { buildWorld } from './world.js'
@@ -394,11 +394,9 @@ async function boot() {
     const spec = garage[selected]
     $('model').textContent = spec.name
     $('badge').textContent = spec.badge
-    $('changeCar').setAttribute('aria-label', spec.name + ' ' + spec.badge + ' · Change car')
   }
   carLabel()
   let swapping = false
-  $('changeCar').onclick = () => swapCar()
   function mount(next) {
     if (car === cars.get(next)) return
     scene.remove(car.root, car.lamps)
@@ -438,29 +436,15 @@ async function boot() {
   }
   if (preferred && preferred !== selected && driver.available().includes(preferred))
     await swapCar(preferred)
-  const routes = Object.keys(tracks)
-  const nextRoute = () => routes[(routes.indexOf(activeTrack.id) + 1) % routes.length]
-  function routeLabel() {
-    $('routeIndex').textContent = '0' + (routes.indexOf(activeTrack.id) + 1) + ' / 0' + routes.length
-    $('brand').title = 'Next map · ' + tracks[nextRoute()].name
-    for (const el of document.querySelectorAll('[data-course]')) el.textContent = activeTrack.name
-    for (const el of document.querySelectorAll('[data-jp]')) el.textContent = activeTrack.jp
-    $('brand').setAttribute('aria-label', activeTrack.name + ' · Change map')
-    $('routeLength').textContent = (length / 1000).toFixed(2) + ' km'
-    $('bendCount').textContent = corners.length + ' bends'
-    $('descent').textContent = Math.round(-at(length).y) + ' m descent'
-    driver.best()
-  }
-  routeLabel()
-  $('brand').onclick = () => {
-    selectTrack(nextRoute())
+  const maps = mapPicker((id) => {
+    selectTrack(id)
     changeCourse()
-    routeLabel()
     restart(true)
+    driver.best()
     try {
-      localStorage.setItem('hakone.course', activeTrack.id)
+      localStorage.setItem('hakone.course', id)
     } catch {}
-  }
+  })
   stage(true)
   function ready() {
     mode = 'ready'
@@ -570,7 +554,7 @@ async function boot() {
     }
   })
   window.addEventListener('keydown', (e) => {
-    if (e.altKey || e.ctrlKey || e.metaKey || ranks.open) return
+    if (e.altKey || e.ctrlKey || e.metaKey || ranks.open || maps.open) return
     if (mode === 'choice') {
       if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.add(e.code)
       if (e.code === 'Space') e.preventDefault()
@@ -710,7 +694,7 @@ async function boot() {
   }
   function redraw() {
     if (lot.visible) {
-      overlook(camera, car, reducedMotion.matches ? 0 : idle, $('tuning').open)
+      overlook(camera, car, reducedMotion.matches ? 0 : idle, $('tuning').open || maps.open)
       car.update(p, rig, lights)
       draw(p)
     } else {
@@ -742,7 +726,7 @@ async function boot() {
       idle += dt
       redraw()
       $('loader').hidden = true
-      if (!ranks.open && navigator.getGamepads?.()?.[0]?.buttons[9]?.pressed) restart()
+      if (!ranks.open && !maps.open && navigator.getGamepads?.()?.[0]?.buttons[9]?.pressed) restart()
       return
     }
     if (mode === 'intro') {

@@ -21,17 +21,29 @@
   <nav>
     <button id="profileButton" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2z"/></svg><span id="homeLevel">LV 1</span><b id="profileLabel">Enter driver name</b><svg class="pencil" viewBox="0 0 24 24"><path d="M4 16L16 4l4 4L8 20l-5 1zm9-9 4 4"/></svg></button>
     <button id="dailyButton" aria-haspopup="dialog" aria-label="Daily challenges"><svg viewBox="0 0 24 24"><path d="M3 5h18v16H3zM8 2v6m8-6v6M3 10h18m-13 5 3 3 5-5"/></svg><span>Daily</span><b id="dailyCount"></b></button>
-    <button id="garageButton" aria-haspopup="dialog" aria-label="Garage"><svg viewBox="0 0 24 24"><path d="M2 21V7l10-5 10 5v14h-3V10H5v11zM8 13h8m-8 4h8m-8 4h8"/></svg><span>Garage</span><b id="wallet"></b></button>
+    <button id="paintButton" aria-haspopup="dialog" aria-label="Paint"><svg viewBox="0 0 24 24"><path d="m3 12 9-9 9 9-9 9zM12 10 4 2M4 13h16M21 16q-3 5 0 5.5 3-.5 0-5.5"/></svg><span>Paint</span></button>
     <button id="homeRanks" aria-label="Leaderboard"><svg viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0zM6 5H2q0 7 5 7m11-7h4q0 7-5 7M12 15v5m-4 1h8"/></svg><span>Leaderboard</span></button>
     <button id="homeSettings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><path d="M10 2h4l.7 2.4 2 .9 2.4-1.1 2.1 3.5L19.5 10l.1 3.5 1.8 2.1-2.2 3.7-2.7-.8-2 1.1L14 22h-4l-.6-2.5-2.1-1-2.6.8-2.1-3.6 1.8-2.1V10L2.8 7.7l2.1-3.5 2.4 1.1 2-.9z"/></svg><span>Settings</span></button>
   </nav>
-  <section class="raceTitle">
+  <section class="launch" aria-label="Run setup">
     <h1>Mountain<br><em>Drift</em><i></i></h1>
-    <button id="brand" title="Change map"><span class="flag"></span><b data-course></b><small lang="ja" data-jp></small><span id="routeIndex"></span><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
-    <div class="routeInfo"><span id="routeLength"></span><i></i><span id="bendCount"></span><i></i><span id="descent"></span></div>
-    <div id="personalBest" hidden></div>
-  </section>
-  <section class="launch">
+    <div id="setupChoices">
+      <button id="brand" aria-haspopup="dialog" aria-controls="mapPicker">
+        <svg class="actionIcon" viewBox="0 0 32 32" aria-hidden="true"><path d="m2 9 9-3 10 3 9-3v18l-9 3-10-3-9 3zM11 6v18m10-15v18"/><path class="detail" d="m6 18 5-3 5 4 5-4 5-2"/></svg>
+        <span><strong>Change map</strong><small><b data-course></b><span id="routeLength"></span><span id="bendCount"></span></small></span>
+        <svg class="actionArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+      </button>
+      <button id="changeCar" aria-haspopup="dialog" aria-controls="tuning">
+        <svg class="actionIcon" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 23v-6l3-4 3-6h14l3 6 3 4v6H3zM3 12l3 1h20l3-1M5 23v3h4v-3m14 0v3h4v-3M13 20h6"/><path class="detail" d="m7 17 3 1m12 0 3-1"/></svg>
+        <span><strong>Change car</strong><small aria-live="polite"><span id="model"></span><b id="badge"></b></small></span>
+        <svg class="actionArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+      </button>
+      <button id="garageButton" aria-haspopup="dialog" aria-controls="tuning">
+        <svg class="actionIcon" viewBox="0 0 32 32" aria-hidden="true"><path d="m27 11-6 6-5-1-1-5 6-6A9 9 0 0 0 10 16L3 23a4.2 4.2 0 0 0 6 6l7-7a9 9 0 0 0 11-11Z" transform="translate(1 -1)"/><path class="detail" d="m7 25 1-1"/></svg>
+        <span><strong>Upgrades</strong><small><b id="wallet"></b><span id="buildTag"></span></small></span>
+        <svg class="actionArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+      </button>
+    </div>
     <div id="weather" role="group" aria-label="Time and weather">
       <button data-sky="golden" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M2 17h20M5 21h14M6 14a6 6 0 0 1 12 0M12 2v3M3 6l2.4 2M21 6l-2.4 2M1 13h2M21 13h2"/></svg>Golden hour</button>
       <button data-sky="night" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20.6 14.3A9.3 9.3 0 0 1 9.8 3.4 9.2 9.2 0 1 0 20.6 14.3Z"/></svg>Night</button>
@@ -39,10 +51,14 @@
     </div>
     <button id="startRun">Start run <svg viewBox="0 0 36 20"><path d="M1 10h33M25 2l9 8-9 8"/></svg><kbd>Enter</kbd></button>
   </section>
-  <button class="modelName" id="changeCar" title="Change car"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg><span id="model" aria-live="polite"></span><b id="badge"></b><small id="buildTag"></small><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+  <div id="personalBest" hidden></div>
 </main>
+<dialog id="mapPicker" class="panel" aria-labelledby="mapTitle">
+  <div class="heading"><h2 id="mapTitle">Change map</h2><button id="closeMaps" aria-label="Close maps"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
+  <div id="mapList"></div>
+</dialog>
 <dialog id="tuning" class="panel" aria-labelledby="garageTitle">
-  <div class="heading"><h2 id="garageTitle">Garage</h2><button id="closeGarage" aria-label="Close garage"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
+  <div class="heading"><h2 id="garageTitle">Upgrades</h2><button id="closeGarage" aria-label="Close garage"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
   <div class="garageStats"><b id="balance"></b><span id="garageMeta"></span></div>
   <div id="careerMeter">
    <div><b id="careerLevel"></b><span id="xpCount"></span></div>
@@ -50,7 +66,7 @@
    <small id="nextUnlock"></small>
   </div>
   <div id="garageTabs" role="group" aria-label="Garage pages">
-    <button data-tab="tune" aria-pressed="true">Tune</button>
+    <button data-tab="tune" aria-pressed="true">Upgrades</button>
     <button data-tab="cars" aria-pressed="false">Cars</button>
     <button data-tab="paint" aria-pressed="false">Paint</button>
     <button data-tab="daily" aria-pressed="false">Daily</button>
@@ -60,9 +76,9 @@
   <small id="traits"></small>
   </div>
   <section id="tunePage">
-  <div id="buildChoice"><b id="classLabel"></b><button id="loadout"></button></div>
+  <div id="buildChoice"><span><b id="classLabel"></b><span id="upgradeCount"></span></span><button id="loadout"></button></div>
   <div id="garageParts"></div>
-  <small class="garageHint">Three levels per part. Stock and tuned runs rank separately. Finish within 10 minutes without rewinding for 300–1,000 CR plus daily bonuses.</small>
+  <small class="garageHint">Each purchase adds one level and fits the part immediately. Stock and tuned runs rank separately.</small>
   </section>
   <section id="carsPage" hidden>
     <div class="sectionLabel"><b>Collection</b><span id="carCount"></span></div>

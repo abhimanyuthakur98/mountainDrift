@@ -133,7 +133,10 @@ export async function openGarage(current, swap, repaint, restore) {
       data.finishes +
       ' finishes · ' +
       (offline ? 'Device save' : online ? 'Cloud save' : 'Sync unavailable')
-    $('loadout').disabled = busy || !car.levels.some(Boolean)
+    $('loadout').hidden = !car.levels.some(Boolean)
+    $('loadout').disabled = busy || $('loadout').hidden
+    $('upgradeCount').textContent =
+      car.levels.reduce((sum, n) => sum + n, 0) + ' / ' + prices.length * parts.length + ' upgrades'
     $('loadout').textContent = group() === 'stock' ? 'Fit upgrades' : 'Return to stock'
     $('classLabel').textContent = group()
     $('garageNext').disabled = busy
@@ -243,6 +246,8 @@ export async function openGarage(current, swap, repaint, restore) {
       { car: current(), enabled: !data.cars[current()].enabled, revision: data.revision },
       group() === 'stock' ? 'Upgrades fitted' : 'Stock setup restored. Your parts are saved.',
     )
+  $('changeCar').onclick = () => openPage('cars')
+  $('paintButton').onclick = () => openPage('paint')
   $('garageButton').onclick = () => openPage('tune')
   $('dailyButton').onclick = () => openPage('daily')
   function openPage(page) {
@@ -254,6 +259,11 @@ export async function openGarage(current, swap, repaint, restore) {
     if (!offline) refresh()
   }
   $('closeGarage').onclick = () => dialog.close()
+  dialog.addEventListener('click', (e) => {
+    if (e.target !== dialog) return
+    const bounds = dialog.getBoundingClientRect()
+    if (e.clientX < bounds.left || e.clientY < bounds.top) dialog.close()
+  })
   $('garageNext').onclick = () => choose()
   async function choose(id) {
     if (busy) return
@@ -266,6 +276,7 @@ export async function openGarage(current, swap, repaint, restore) {
         $('garageNotice').textContent = 'Could not load car. Try again.'
         return
       }
+      if (id && !locked && dialog.open && dialog.dataset.page === 'cars') dialog.close()
       preview = locked && dialog.open ? id : null
       view.preview(preview)
       $('garageNotice').textContent = preview ? 'Preview only · Unlocks at level ' + models[id].level : ''

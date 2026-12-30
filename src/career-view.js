@@ -22,6 +22,12 @@ export function careerView({ choose, paint, restore }) {
     preview
   function switchTo(tab) {
     shown = tab
+    $('garageTitle').textContent = {
+      tune: 'Upgrades',
+      cars: 'Change car',
+      paint: 'Paint',
+      daily: 'Daily challenges',
+    }[tab]
     restore()
     preview = null
     for (const b of tabs) {

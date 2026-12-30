@@ -8,7 +8,7 @@ const endRotation = new T.Quaternion()
 // reserve the centre strip for the car, with title above and controls below.
 export function overlook(camera, car, seconds, tuning = false) {
   const portrait = camera.aspect <= 1
-  const width = portrait ? 5.88 : Math.max(8.32, camera.aspect * 4.37)
+  const width = portrait ? (tuning && window.innerWidth <= 820 ? Math.max(5.88,camera.aspect*8) : 5.88) : Math.max(8.32, camera.aspect * 4.37)
   const z = 6.97 + 0.095 * Math.sin(seconds * 0.29)
   const sheet = tuning && portrait && window.innerWidth <= 820
   const show = tuning && !sheet
@@ -32,7 +32,7 @@ export function overlook(camera, car, seconds, tuning = false) {
       window.innerWidth,
       window.innerHeight,
       0,
-      window.innerHeight * 0.3,
+      window.innerHeight * 0.335,
       window.innerWidth,
       window.innerHeight,
     )

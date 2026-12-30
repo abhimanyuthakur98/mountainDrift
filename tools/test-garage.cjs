@@ -89,7 +89,9 @@ async function test() {
     await page.waitForFunction(() => !document.getElementById('profile').open, null, { polling: 50 })
     assert.equal(await read('profileLabel'), 'Wren R')
     await click('brand')
+    await page.locator('[data-map="fuji-1"]').evaluate((b) => b.click())
     await click('changeCar')
+    await page.locator('[data-car="fd"]').evaluate((b) => b.click())
     await page.waitForFunction(() => document.getElementById('badge').textContent === 'FD', null, {
       polling: 50,
     })
@@ -104,6 +106,10 @@ async function test() {
       polling: 50,
     })
     assert.equal(await read('classLabel'), 'tuned')
+    assert.equal(await read('wallet'), '100 CR')
+    assert.equal(await read('buildTag'), 'tuned')
+    assert.equal(await read('upgradeCount'), '1 / 15 upgrades')
+    assert.equal(await page.locator('#loadout').isVisible(), true)
     await page.locator('[data-tab="paint"]').evaluate((b) => b.click())
     await page.locator('[data-paint="9"]').evaluate((b) => b.click())
     await page.waitForFunction(() => document.getElementById('paintName').textContent === 'Lagoon', null, {
@@ -177,6 +183,7 @@ async function test() {
     assert.equal(boards.get('fuji-1').time.length, 1)
     assert.equal(await page.locator('#personalBest').isVisible(), true)
     await click('brand')
+    await page.locator('[data-map="haruna-1"]').evaluate((b) => b.click())
     await tick(2)
     assert.equal(await page.locator('#personalBest').isVisible(), false)
     await click('homeRanks')

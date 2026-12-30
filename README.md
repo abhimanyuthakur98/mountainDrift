@@ -10,7 +10,7 @@ Open [index.html](index.html) in Chrome or Edge with WebGL 2 enabled. The file i
 
 ![The parking overlook at Hakone Pass](assets/preview.jpg)
 
-Click the map name below the title to cycle through three fictional roads. The game remembers your last choice.
+Choose **Change map** on the main menu to compare road previews and route outlines. Select any of the three fictional roads to return to the start screen. The game remembers your last choice.
 
 | Road | Length | Descent | Bends | Driving landmarks |
 | --- | ---: | ---: | ---: | --- |
@@ -22,7 +22,7 @@ Click the map name below the title to cycle through three fictional roads. The g
 
 The third course takes inspiration from [Mount Haruna](https://www.visit-gunma.jp/en/spots/mt-haruna/) and [Lake Haruna](https://www.visit-gunma.jp/en/spots/lake-haruna/). The layout and elevation profile were designed for drifting. Start braking on the approach to the first hairpin, roughly 1.3 km from the start, and switch directions between bends 9 and 13.
 
-Use the car arrows to cycle through unlocked cars. Start with the Nissan Skyline GT-R R34 and Mazda RX-7 FD. The R34 has stronger acceleration and a steadier chassis. The RX-7 has a shorter wheelbase, quicker steering response and more rotation on entry. Both use the same scoring rules. The game remembers the last car and weather on this browser. [Car models by Lexyc16, CC BY 4.0, with sources and changes](assets/cars/README.md).
+Choose **Change car** on the main menu and select an unlocked model to drive it. Start with the Nissan Skyline GT-R R34 and Mazda RX-7 FD. The R34 has stronger acceleration and a steadier chassis. The RX-7 has a shorter wheelbase, quicker steering response and more rotation on entry. Both use the same scoring rules. The game remembers the last car and weather on this browser. [Car models by Lexyc16, CC BY 4.0, with sources and changes](assets/cars/README.md).
 
 ## First run
 
@@ -83,7 +83,7 @@ The overhead sequence near **5:20** informed the quick initial rotation, the sha
 
 ## Driver levels and daily challenges
 
-**Garage → Cars** shows the collection. Select a locked car to preview its model. The garage keeps your current car selected for driving. **Garage → Paint** applies any of twelve free colors to the selected car. **Factory paint** restores its original color. Each car has a separate saved finish.
+**Change car** opens the collection. Select a locked car to preview its model. The garage keeps your current car selected for driving. **Paint** in the top bar applies any of twelve free colors to the selected car. **Factory paint** restores its original color. Each car has a separate saved finish.
 
 | Driver level | XP | Automatic unlock | Handling |
 | --- | ---: | --- | --- |
@@ -98,7 +98,7 @@ The **Daily** button shows three challenges with a countdown to midnight UTC. Dr
 
 ## Garage and credits
 
-Start with **500 CR**. Completing a verified run within ten minutes without rewinding earns 300 CR plus 1 CR per 100 drift points, up to 1,000 CR before daily bonuses. Open **Garage** to buy one of three levels for the engine, tires, brakes, suspension or steering. Each level costs 400, 800 or 1,400 CR respectively. Credits are shared, and parts belong to the selected car. Purchases fit immediately. Choose **Return to stock** or **Fit upgrades** at any time in the garage without paying again.
+Start with **500 CR**. Completing a verified run within ten minutes without rewinding earns 300 CR plus 1 CR per 100 drift points, up to 1,000 CR before daily bonuses. Open **Upgrades** from the main menu to buy one of three levels for the engine, tires, brakes, suspension or steering. Each level costs 400, 800 or 1,400 CR respectively. Credits are shared, and parts belong to the selected car. Purchases fit immediately. Choose **Return to stock** or **Fit upgrades** at any time in the garage without paying again.
 
 The [handling and upgrade definitions](src/progression.js) are shared between the game and the server. Garage saves use version checks on concurrent purchases. Recent replay fingerprints keep resubmissions from paying twice. The browser cannot submit its own balance.
 
