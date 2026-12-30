@@ -5,9 +5,19 @@ import { get, put, BlobPreconditionFailedError } from '@vercel/blob'
 export function blobStore(key) {
   return {
     async read() {
-      const file = await get(key, { access: 'private', useCache: false })
+      // Compressed reads can have a weak ETag once the JSON grows past
+      // ~1 KB. Conditional overwrites need the original representation's
+      // strong ETag. Never strip the weak prefix or overwrite unconditionally.
+      const file = await get(key, {
+        access: 'private',
+        useCache: false,
+        headers: { 'Accept-Encoding': 'identity' },
+      })
       if (!file) return {}
-      if (!file.blob.etag) throw Error('Missing version')
+      if (!file.blob.etag || file.blob.etag.startsWith('W/')) {
+        await file.stream?.cancel()
+        throw Error('Missing strong version')
+      }
       return { value: await new Response(file.stream).json(), etag: file.blob.etag }
     },
     async write(value, etag) {

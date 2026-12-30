@@ -27,6 +27,7 @@ async function test() {
   try {
     const page = await chrome.newPage({ viewport: { width: 640, height: 360 }, reducedMotion: 'reduce' })
     page.on('pageerror', (e) => errors.push(e.message))
+    let failRanking = false
     const intercept = async (route) => {
       const request = route.request()
       const url = new URL(request.url())
@@ -50,8 +51,9 @@ async function test() {
           entry
         if (payload) {
           const isRank = url.pathname === '/api/leaderboard'
+          if (isRank && failRanking) return route.fulfill({ status: 503, json: { error: 'Retry' } })
           if (isRank) posts.push(payload)
-          const body = isRank ? { ...payload, action: 'run' } : payload
+          const body = isRank ? { ...payload, action: 'run', publish: true } : payload
           const owner = await driver(new Request(url), body)
           const result = await apply(saveStore(owner.id), owner, body)
           if (!isRank) return route.fulfill({ json: result })
@@ -83,6 +85,7 @@ async function test() {
     }
     await page.goto('https://drift.test/')
     await ready()
+    assert.match(await read('profileLabel'), /^Guest #[A-F0-9]{6}$/)
     await click('profileButton')
     await page.keyboard.type('Wren R')
     await page.keyboard.press('Enter')
@@ -198,10 +201,61 @@ async function test() {
     await page.waitForFunction(() => !document.getElementById('profile').open, null, { polling: 50 })
     await finish()
     assert.equal(posts.length, 2)
+    await page.waitForFunction(
+      () => document.getElementById('viewBoard').textContent.includes('Post run'),
+      null,
+      { polling: 50 },
+    )
     assert.match(await read('viewBoard'), /Post run/)
+    await click('toHome')
+    await tick(2)
+    await click('profileButton')
+    await click('guest')
+    await page.waitForFunction(() => !document.getElementById('profile').open, null, { polling: 50 })
+    const guest = await read('profileLabel')
+    assert.match(guest, /^Guest #[A-F0-9]{6}$/)
+    failRanking = true
+    await finish()
+    await page.waitForFunction(
+      () => document.getElementById('earnings').textContent.includes('Sync pending'),
+      null,
+      { polling: 50 },
+    )
+    const jobs = await page.evaluate(() =>
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith('hakone.replay.'))
+        .map((k) => JSON.parse(localStorage.getItem(k))),
+    )
+    assert.equal(jobs.length, 1)
+    assert.deepEqual(Object.keys(jobs[0]).sort(), [
+      'car',
+      'commands',
+      'confirmPublic',
+      'course',
+      'levels',
+      'ranked',
+    ])
+    assert.equal(jobs[0].ranked, true)
+    assert.equal(await page.locator('#postRun input').count(), 0)
+    failRanking = false
+    await page.reload()
+    await ready()
+    await page.waitForFunction(
+      () => !Object.keys(localStorage).some((k) => k.startsWith('hakone.replay.')),
+      null,
+      { polling: 50 },
+    )
+    assert.equal(boards.get('haruna-1').drift.length, 1)
+    assert.equal(boards.get('haruna-1').drift[0].name, guest)
+    assert.equal(posts.length, 3)
+    await click('homeRanks')
+    await page.waitForFunction(() => document.getElementById('rows').textContent.includes(' · You'), null, {
+      polling: 50,
+    })
+    assert.ok((await read('rows')).includes(guest))
     assert.deepEqual(errors, [])
     console.log(
-      'Garage passed. Two independent devices, synced tuning, saved driver, car and map, two verified automatic finishes, independent boards, one best per driver and guest opt-out.',
+      'Garage passed. Two independent devices, synced tuning, saved driver, car and map, two verified automatic finishes, independent boards, one best per driver, guest opt-out and automatic guest recovery after a 503 and reload.',
     )
   } finally {
     await chrome.close()

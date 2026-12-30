@@ -17,7 +17,21 @@ function replay(course = version) {
   }
   settle(p)
   const info = { commands, token: 'ab'.repeat(16), course, name: 'Fujii 88' }
-  const result = verify({ ...info, score: 9999999, ms: 2 })
+  const result = verify(info)
+  for (const key of [
+    'score',
+    'points',
+    'ms',
+    'elapsed',
+    'time',
+    'id',
+    'credits',
+    'xp',
+    'best',
+    'results',
+  ]) {
+    assert.throws(() => verify({ ...info, [key]: 9999999 }), InvalidRun)
+  }
   assert.equal(result.ms, Math.floor(p.elapsed * 1000))
   assert.equal(result.score, p.points)
   return { info, result }

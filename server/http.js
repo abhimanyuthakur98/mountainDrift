@@ -25,7 +25,13 @@ export function api(handler) {
       return reply(await handler(req, body))
     } catch (e) {
       if (e instanceof InvalidRun) return reply({ error: e.message }, 400)
-      console.error('Save unavailable', e.name)
+      // Never log the body, driver code, private object path or auth header.
+      const conflict = ['Missing strong version', 'Busy leaderboard', 'Concurrent profile writes']
+      console.error(
+        'Save unavailable',
+        new URL(req.url).pathname,
+        conflict.includes(e.message) ? e.message : e.constructor.name,
+      )
       return reply({ error: 'Service temporarily unavailable. Try again.' }, 503)
     }
   }

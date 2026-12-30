@@ -15,9 +15,9 @@ export const GET = api(async (req) => {
   return rank(standings(track.id, group))
 })
 export const POST = api(async (req, payload) => {
-  if (!payload.name) throw new InvalidRun('Enter a driver name.')
-  const owner = await driver(req, { ...payload, action: 'run' })
-  const { entry, ...saved } = await apply(profileStore(owner.id), owner, { ...payload, action: 'run' })
+  const run = { ...payload, action: 'run', publish: true }
+  const owner = await driver(req, run)
+  const { entry, ...saved } = await apply(profileStore(owner.id), owner, run)
   const group = division(payload.levels ?? stock)
   const result = await rank(standings(payload.course, group), entry)
   return { ...result, ...saved }

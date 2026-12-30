@@ -30,16 +30,30 @@ function newKey() {
   ).join('')
 }
 async function send(path, body) {
-  const res = await fetch(base + path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    cache: 'no-store',
-    signal: AbortSignal.timeout(body.action === 'run' ? 20000 : 10000),
-  })
-  const json = await res.json()
-  if (!res.ok) throw Error(json.error || 'Could not sync. Try again.')
-  return json
+  // A replay receipt protects run retries. Purchases carry their original
+  // revision, so an interrupted response cannot buy the next level as well.
+  const payload = JSON.stringify(body)
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch(base + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        cache: 'no-store',
+        signal: AbortSignal.timeout(body.commands ? 20000 : 10000),
+      })
+      const json = await res.json()
+      if (!res.ok) {
+        const e = Error(json.error || 'Could not sync. Try again.')
+        e.permanent = res.status >= 400 && res.status < 500 && ![408, 425, 429].includes(res.status)
+        throw e
+      }
+      return json
+    } catch (e) {
+      if (e.permanent || attempt || !navigator.onLine) throw e
+      await new Promise((resolve) => setTimeout(resolve, 500))
+    }
+  }
 }
 
 export async function openGarage(current, swap, repaint, restore) {
@@ -55,6 +69,10 @@ export async function openGarage(current, swap, repaint, restore) {
     methods = {},
     busy = false,
     online = false
+  const cacheKey = 'lastDriver.' + token.slice(0, 12)
+  let pending = 0
+  const isPrivate = () => data.private ?? (!data.name && token === local && read('autoName') === '')
+  const guestName = () => (tag ? 'Guest #' + tag.slice(0, 6).toUpperCase() : 'Guest')
   const available = () => cars.filter((id) => owned(data, id))
   let preview = null,
     pendingPaint = null
@@ -88,6 +106,7 @@ export async function openGarage(current, swap, repaint, restore) {
     if (!provider && token === local && !data.revision && validName(read('autoName')))
       data.name = read('autoName')
     online = true
+    store(cacheKey, JSON.stringify({ tag, provider, private: isPrivate() }))
     draw()
   }
   function best(practice = false) {
@@ -95,7 +114,7 @@ export async function openGarage(current, swap, repaint, restore) {
     const saved = data.best[key] || {}
     let score = saved.score || 0,
       ms = saved.ms || 0
-    if (!provider && token === local && group() === 'stock' && !practice) {
+    if (offline && token === local && group() === 'stock' && !practice) {
       const old = (activeTrack.id === version ? 'hakone' : activeTrack.id) + 'Best'
       try {
         score = Math.max(score, Number(localStorage.getItem(old)) || 0)
@@ -104,9 +123,14 @@ export async function openGarage(current, swap, repaint, restore) {
       } catch {}
     }
     if (practice) return Number(read('practice.' + tag + key)) || 0
-    $('personalBest').hidden = !ms && !score
+    $('personalBest').hidden = !ms && !score && !pending
     $('personalBest').textContent =
-      group() + ' best  ' + points(score) + ' pts' + (ms ? '  /  ' + time((ms + 0.01) / 1000) : '')
+      (score || ms
+        ? group() + ' best  ' + points(score) + ' pts' + (ms ? '  /  ' + time((ms + 0.01) / 1000) : '')
+        : '') +
+      (pending
+        ? (score || ms ? ' · ' : '') + pending + (pending === 1 ? ' run' : ' runs') + ' pending sync'
+        : '')
     return score
   }
   function draw() {
@@ -121,8 +145,12 @@ export async function openGarage(current, swap, repaint, restore) {
           : token === local
             ? ''
             : 'Linked driver'
-    $('profileLabel').textContent = data.name || label || 'Enter driver name'
-    $('profileButton').title = 'Driver profile · ' + (data.name ? 'Auto-post on' : 'Private')
+    $('profileLabel').textContent =
+      data.name || (offline ? 'Enter driver name' : isPrivate() ? 'Private driver' : guestName())
+    $('profileButton').title =
+      'Driver profile · ' + (isPrivate() ? 'Private' : 'Ranked finishes saved automatically')
+    $('guest').textContent = isPrivate() ? 'Rank as guest' : 'Play privately'
+    $('guest').hidden = offline
     $('wallet').textContent = $('balance').textContent = points(data.credits) + ' CR'
     $('buildTag').textContent = group()
     $('garageModel').textContent = spec.name + ' ' + spec.badge
@@ -233,8 +261,17 @@ export async function openGarage(current, swap, repaint, restore) {
       }
       notice.textContent = success
     } catch (e) {
-      notice.textContent = e.message
+      const revision = data.revision,
+        before = data.cars[fields.car]?.levels[fields.part]
       if (!offline) await refresh()
+      const car = data.cars[fields.car]
+      const applied =
+        online &&
+        data.revision === revision + 1 &&
+        ((action === 'buy' && car.levels[fields.part] === before + 1) ||
+          (action === 'equip' && car.enabled === fields.enabled) ||
+          (action === 'paint' && car.paint === fields.paint))
+      notice.textContent = applied ? success : e.message
     } finally {
       busy = false
       draw()
@@ -310,7 +347,7 @@ export async function openGarage(current, swap, repaint, restore) {
     userMessage(online ? 'Garage synced.' : 'Unable to reach the save service.')
   }
   nickname.oninput = () => nickname.setCustomValidity('')
-  $('guest').onclick = () => mutate('name', { name: '' }, '')
+  $('guest').onclick = () => mutate('name', { name: '', rankedGuest: isPrivate() }, '')
   $('nameForm').onsubmit = (e) => {
     e.preventDefault()
     if (!validName(nickname.value)) {
@@ -379,6 +416,16 @@ export async function openGarage(current, swap, repaint, restore) {
       'This offline edition saves progress in your browser. Open the online game to sync across devices.'
   } else {
     await refresh()
+    if (!online) {
+      try {
+        const previous = JSON.parse(read(cacheKey))
+        if (previous?.tag) {
+          tag = previous.tag
+          provider = previous.provider
+          data.private = previous.private
+        }
+      } catch {}
+    }
     const login = new URLSearchParams(location.search).get('login')
     if (login) {
       history.replaceState(null, '', location.pathname)
@@ -394,7 +441,24 @@ export async function openGarage(current, swap, repaint, restore) {
     identity,
     group,
     get name() {
-      return data.name
+      return data.name || guestName()
+    },
+    get private() {
+      return isPrivate()
+    },
+    get scope() {
+      return provider ? tag : 'guest.' + token.slice(0, 12)
+    },
+    pending(count) {
+      pending = count
+      best()
+    },
+    async sendRun(body, publish) {
+      const res = publish
+        ? await send('/api/leaderboard', { ...body, ...identity() })
+        : await profileCall('run', body)
+      applyResult(res)
+      return res
     },
     get tag() {
       return tag
@@ -431,9 +495,7 @@ export async function openGarage(current, swap, repaint, restore) {
         draw()
         return receipt
       }
-      const result = await profileCall('run', body)
-      applyResult(result)
-      return result
+      throw Error('Use the replay outbox for online saves.')
     },
     applyResult,
   }

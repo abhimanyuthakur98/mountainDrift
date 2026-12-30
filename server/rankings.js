@@ -8,7 +8,24 @@ export class InvalidRun extends Error {}
 const reject = (when, message = 'Invalid replay. Please start a new run.') => {
   if (when) throw new InvalidRun(message)
 }
-export function verify({ course, name, token, commands, car = 'r34', levels = stock }, identity, stats) {
+const inputFields = new Set([
+  'token',
+  'account',
+  'action',
+  'name',
+  'course',
+  'commands',
+  'car',
+  'levels',
+  'publish',
+  'confirmPublic',
+])
+export function verify(body, identity, stats) {
+  reject(
+    Object.keys(body).some((k) => !inputFields.has(k)),
+    'Only driving inputs and your car setup may be submitted.',
+  )
+  const { course, name, token, commands, car = 'r34', levels = stock } = body
   reject(!validBuild(car, levels), 'Unknown car or upgrade level.')
   const setup = handling(car, levels)
   const track = trackFor(course)

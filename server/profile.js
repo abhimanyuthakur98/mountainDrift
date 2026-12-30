@@ -26,13 +26,14 @@ export async function apply(store, owner, body) {
   let receipt, entry
   const stats = {}
   if (action === 'run') {
-    entry = verify({ ...body, name: body.name ?? 'Guest' }, owner.id, stats)
+    entry = verify({ ...body, name: body.name || 'Guest' }, owner.id, stats)
     receipt = hash(JSON.stringify([course, car, levels, body.commands]))
   }
   for (let i = 0; i < 5; i++) {
     const { value, etag } = await store.read()
     if (action === 'restore' && !value) throw new InvalidRun('No save found. Check the code and try again.')
     const profile = migrate(structuredClone(value || fresh()))
+    if (owner.provider && !profile.name) profile.private ??= true
     let earned = 0,
       career
     if (action === 'load' || action === 'restore') return snapshot(profile, owner)
@@ -43,6 +44,10 @@ export async function apply(store, owner, body) {
         levels.some((v, j) => v > profile.cars[car].levels[j])
       )
         throw new InvalidRun('That build is not unlocked. Refresh your garage.')
+      // The public name comes from this driver's save, never a run form.
+      entry.name = profile.name || 'Guest #' + owner.tag.slice(0, 6).toUpperCase()
+      if (body.publish === true && profile.private && body.confirmPublic !== true)
+        throw new InvalidRun('This driver is private. Confirm publishing in the leaderboard.')
       const recent = profile.recent ?? []
       if (recent.includes(receipt)) return { ...snapshot(profile, owner), earned, entry }
       ;({ earned, career } = reward(profile, course, levels, entry, stats, dayAt()))
@@ -53,6 +58,7 @@ export async function apply(store, owner, body) {
       if (body.name !== '' && !validName(body.name))
         throw new InvalidRun('Choose a driver name with 1–16 characters.')
       profile.name = body.name.trim()
+      profile.private = !profile.name && body.rankedGuest !== true
     } else if (action === 'create') {
       if (value) return snapshot(profile, owner)
     } else {

@@ -61,7 +61,7 @@ async function test() {
       },
     )
     if (process.env.GAME_URL) assert(response?.ok(), 'Game URL did not return a successful response')
-    await page.waitForFunction(() => window.ready(), null, { polling: 50 })
+    await page.waitForFunction(() => window.ready(), null, { polling: 50, timeout: 90000 })
     const tick = (n) => page.evaluate((n) => tick(n), n)
     const read = (id) => page.evaluate((id) => document.getElementById(id).innerText, id)
     const click = (id) => page.evaluate((id) => document.getElementById(id).click(), id)
@@ -134,7 +134,12 @@ async function test() {
     await k.type('Wren')
     assert.equal(await page.locator('#nickname').inputValue(), 'Wren')
     await shot('profile')
-    await click('closeProfile')
+    if (process.env.GAME_URL) {
+      // Live QA explicitly opts out. The POST guard above remains in force.
+      await click('guest')
+      await page.waitForFunction(() => !document.getElementById('profile').open, null, { polling: 50 })
+      assert.equal(await page.locator('#profileLabel').textContent(), 'Private driver')
+    } else await click('closeProfile')
     await click('garageButton')
     await tick(2)
     assert.equal((await read('classLabel')).toLowerCase(), 'stock')

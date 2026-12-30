@@ -28,6 +28,7 @@ import { sound, effects } from './effects.js'
 
 import { record, quantize } from './replay.js'
 import { historyBuffer, hz } from './rewind.js'
+import { analytics, gameEvent } from './analytics.js'
 import { leaderboard } from './leaderboard.js'
 import { openGarage } from './garage.js'
 import { handling } from './progression.js'
@@ -35,6 +36,7 @@ import { handling } from './progression.js'
 const rewindLimit = 3
 
 async function boot() {
+  analytics()
   let selected = 'r34',
     preferred
   try {
@@ -318,6 +320,7 @@ async function boot() {
     audio.finish(p)
     document.querySelector('.preferences').classList.add('done')
     const assisted = rewindsLeft < rewindLimit
+    gameEvent(assisted ? 'practice_finish' : 'run_finish', activeTrack.id, build)
     const best = driver.best(assisted)
     ranks.finish(!assisted && p.elapsed <= 600 ? commands : null, p, build, assisted)
     $('menu').hidden = false
@@ -499,6 +502,7 @@ async function boot() {
     const returnToDrive = mode === 'ready' || mode === 'run'
     audio.stopPreview()
     if (returnToDrive) pause()
+    gameEvent('view_leaderboard', activeTrack.id, driver.setup())
     ranks.display(() => {
       if (returnToDrive && !document.hidden) pause()
     })
@@ -746,6 +750,7 @@ async function boot() {
     const input = quantize(controls())
     if (mode === 'ready' && input.gas > 0.02) {
       mode = 'run'
+      gameEvent('run_start', activeTrack.id, build)
       if (enabled) audio.start()
     }
     const oldBonus = p.bonusUntil

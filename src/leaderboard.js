@@ -1,3 +1,4 @@
+import { outbox } from './run-sync.js'
 import { $, points, time } from './hud.js'
 import { activeTrack } from './drive.js'
 import { boardURL as endpoint } from './garage.js'
@@ -7,8 +8,7 @@ import { division } from './progression.js'
 export function leaderboard(garage) {
   const board = $('board'),
     status = $('rankStatus'),
-    submit = $('submitRun'),
-    name = $('driver')
+    submit = $('submitRun')
   let tab = 'drift',
     data = null,
     submitted = false,
@@ -19,6 +19,7 @@ export function leaderboard(garage) {
   let group = garage.group(),
     saving = false
   const offline = location.protocol === 'file:'
+  const queue = offline ? null : outbox(garage)
   const setAction = (value) => ($('viewBoard').firstChild.textContent = value + ' ')
   function show(which) {
     $('rankClass').textContent = group
@@ -55,72 +56,92 @@ export function leaderboard(garage) {
     $('myRank').textContent =
       user >= 0 ? 'Your rank   #' + (user + 1) : 'One best per driver · ' + list.length + ' ranked'
     $('postRun').hidden = !run || submitted || loading || saving
-    $('refreshBoard').disabled = submit.disabled = loading
+    submit.textContent = run?.job ? 'Retry save' : 'Publish as ' + garage.name
+    $('refreshBoard').disabled = submit.disabled = loading || saving
   }
-  async function sync(post = false) {
-    if (loading || (post && (!run || submitted))) return
+  async function sync() {
+    if (loading) return
     if (offline) {
       notice = 'Offline edition. Open the online game to compete for global rankings.'
       show(tab)
       return
     }
     loading = true
-    notice = post ? 'Verifying your drive…' : 'Fetching rankings…'
     const current = generation,
       course = activeTrack.id
+    notice = 'Fetching rankings…'
     show(tab)
-    let valueEarned = false
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 20000)
     try {
-      const options = { signal: controller.signal, cache: 'no-store' }
-      if (post) {
-        Object.assign(options, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name: name.value.trim(),
-            ...run,
-          }),
-        })
-      }
-      const result = await fetch(
-        post ? endpoint : endpoint + '?course=' + encodeURIComponent(course) + '&class=' + group,
-        options,
-      )
+      await queue.retry(run?.job)
+      const result = await fetch(endpoint + '?course=' + encodeURIComponent(course) + '&class=' + group, {
+        signal: AbortSignal.timeout(15000),
+        cache: 'no-store',
+      })
       const value = await result.json()
-      if (post && result.ok) garage.applyResult(value)
       if (current !== generation) return
-      if (!result.ok) {
-        notice = value.error || 'Unable to connect. Please retry.'
-        return
-      }
+      if (!result.ok) throw Error()
       data = value
       notice = ''
-      if (post) {
-        if (value.earned) {
-          valueEarned = true
-          showPayout(value)
-        }
-        submitted = true
-        notice = 'Verified   ·   ' + points(value.score) + ' pts   /   ' + time((value.ms + 0.01) / 1000)
-      }
     } catch {
       if (current === generation)
         notice = 'Could not reach the leaderboard. Check your connection and try again.'
     } finally {
-      clearTimeout(timeout)
       if (current === generation) {
         loading = false
-        if (post) {
-          if (!submitted) $('earnings').textContent = 'Sync incomplete. Retry in rankings.'
-          else if (!valueEarned && !$('earnings').textContent.includes('Garage saved'))
-            $('earnings').textContent = 'Garage synced'
-          setAction(submitted ? 'Verified · View rankings' : 'Post failed · Retry')
-        }
         show(tab)
       }
     }
+  }
+
+  async function save() {
+    if (saving || !run?.job) return
+    const current = generation,
+      job = run.job
+    saving = true
+    $('earnings').textContent = notice = 'Verifying your drive…'
+    setAction('Saving run…')
+    show(tab)
+    try {
+      const value = await queue.send(job)
+      if (current !== generation) return
+      run.job = null
+      submitted = value.published
+      showPayout(value)
+      if (submitted) {
+        data = value
+        notice = 'Verified · ' + points(value.score) + ' pts / ' + time((value.ms + 0.01) / 1000)
+        setAction('Verified · View rankings')
+      } else {
+        notice = 'Saved privately. Publish this finish to compete as ' + garage.name + '.'
+        setAction('Post run & view rankings')
+        if (board.open) sync()
+      }
+    } catch (e) {
+      if (current !== generation) return
+      if (e.permanent) {
+        run = null
+        notice = e.message
+        setAction('View rankings')
+      } else {
+        notice = job.stored ? 'Saved on device · Sync pending' : 'Sync failed · Retry before leaving'
+        setAction('Retry save · Rankings')
+      }
+      $('earnings').textContent = notice
+    } finally {
+      if (current === generation) {
+        saving = false
+        show(tab)
+      }
+    }
+  }
+  function retry() {
+    if (run?.job) save()
+    else if (board.open) sync()
+    else queue?.retry()
+  }
+  if (!offline) {
+    queue.retry()
+    window.addEventListener('online', retry)
   }
   function showPayout({ earned, career }) {
     $('earnings').textContent = earned
@@ -149,10 +170,12 @@ export function leaderboard(garage) {
   }
   $('byScore').onclick = () => show('drift')
   $('byTime').onclick = () => show('time')
-  $('refreshBoard').onclick = () => sync()
+  $('refreshBoard').onclick = retry
   $('postRun').onsubmit = (e) => {
     e.preventDefault()
-    sync(true)
+    if (!run || submitted || saving || loading) return
+    if (!run.job) run.job = queue.enqueue(run.payload, true, true)
+    save()
   }
   $('closeBoard').onclick = () => board.close()
   return {
@@ -175,42 +198,29 @@ export function leaderboard(garage) {
       notice = ''
       data = null
       group = division(setup.levels)
-      name.value = garage.name
-      const payload = commands ? { commands, course: activeTrack.id, ...setup, ...garage.identity() } : null
-      run = offline ? null : payload
-      if (rewound || !payload) {
+      submitted = false
+      saving = false
+      run = null
+      if (rewound || !commands) {
         if (rewound) garage.saveRun(p, null, true)
         setAction(rewound ? 'View rankings · Practice run' : 'Unranked · 10 minute limit')
         return
       }
-      $('earnings').textContent = 'Saving run…'
-      if (run && garage.name) {
-        setAction('Verifying run…')
-        sync(true)
+      const payload = { commands, course: activeTrack.id, ...setup }
+      if (offline) {
+        setAction('Leaderboard · Online only')
+        garage
+          .saveRun(p, payload, false)
+          .then((value) => {
+            if (current === generation) showPayout(value)
+          })
+          .catch(() => {
+            if (current === generation) $('earnings').textContent = 'Could not save. Allow browser storage.'
+          })
         return
       }
-      setAction(offline ? 'Leaderboard · Online only' : 'Post run & view rankings')
-      async function savePrivate() {
-        saving = true
-        $('earnings').textContent = 'Saving run…'
-        try {
-          const earned = await garage.saveRun(p, payload, false)
-          if (generation === current) showPayout(earned)
-        } catch {
-          if (generation === current) {
-            const retry = document.createElement('button')
-            retry.textContent = 'Save failed · Retry'
-            retry.onclick = savePrivate
-            $('earnings').replaceChildren(retry)
-          }
-        } finally {
-          if (generation === current) {
-            saving = false
-            show(tab)
-          }
-        }
-      }
-      savePrivate()
+      run = { payload, job: queue.enqueue(payload, !garage.private) }
+      save()
     },
     display(onClose) {
       if (!run) group = garage.group()
@@ -222,7 +232,8 @@ export function leaderboard(garage) {
       board.showModal()
       board.scrollTop = 0
       show(tab)
-      if (!submitted && !(run && notice)) sync()
+      if (run?.job) save()
+      else if (!submitted) sync()
     },
   }
 }

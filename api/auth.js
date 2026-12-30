@@ -35,6 +35,7 @@ export async function GET(req) {
       const source = account.guest ? (await profileStore(account.guest).read()).value : null
       const initial = source || fresh()
       initial.name = ''
+      initial.private = true
       await store.write(initial)
     }
     out.append('Set-Cookie', account.cookie)

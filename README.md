@@ -2,7 +2,7 @@
 
 [**Play on Vercel**](https://hakone-mountain-drift.vercel.app/) · [GitHub Pages](https://abhimanyuthakur98.github.io/mountainDrift/)
 
-Both links share a top 100 for each map and category. Click **Enter driver name** to save a public nickname and automatically submit eligible online runs. Guests can post manually from the results screen. Finish within ten minutes without rewinding. Open the trophy button or press **L** to see drift scores and fastest times. The menu shows your personal bests for the selected road and setup class.
+Both links share a top 100 for each map and category. Finish within ten minutes without rewinding to save your score and time automatically. No login is required. New guests appear under a generated driver ID. Open the driver profile to choose a nickname or **Play privately**. A private driver can publish a specific verified finish from the results screen. Open the trophy button or press **L** to see drift scores and fastest times. The menu shows your personal bests for the selected road and setup class.
 
 Open the driver profile in the upper left to link a guest save across devices with a private driver code. The Vercel game also supports Google and Apple when configured. [Provider setup and player save behavior](SIGN_IN.md). Offline play saves to this browser.
 
@@ -107,9 +107,15 @@ The [handling and upgrade definitions](src/progression.js) are shared between th
 
 `GET /api/leaderboard` defaults to Hakone. Use `?course=fuji-1` for Fuji Ridge or `?course=haruna-1` for Mount Haruna. Add `&class=tuned` for upgraded builds. Each course keeps separate stock and tuned records. The original `hakone-1` storage key and browser token are unchanged. Test automatic posting locally with `node build.mjs` and `node tools/test-garage.cjs`. The garage test intercepts all HTTP requests and verifies submissions against an in-memory leaderboard.
 
-The server repeats the recorded 120 Hz input changes with the same course, car, owned parts and assist settings. It computes the results itself and keeps only the best 100 per category in a separate private Vercel Blob for each course. Each player's best time and highest score can come from different attempts. Ties use the other metric. The stored records contain the nickname, a pseudonymous driver ID, car and the two values. Raw inputs are discarded after verification.
+The server repeats the recorded 120 Hz input changes with the same course, car, owned parts and assist settings. It computes the results itself and keeps only the best 100 per category in a separate private Vercel Blob for each course. Each player's best time and highest score can come from different attempts. Ties use the other metric. The stored records contain the nickname, a pseudonymous driver ID, car and the two values. The server rejects supplied results, including scores, times and credits. It discards inputs after verification. The online game keeps pending replays in browser storage until acknowledged and retries them after a reload or reconnection. Keep site data and the same driver until the save completes. If storage is blocked, retry a failed save before leaving the page.
+
+The optional integration test `node tools/test-cloud.mjs` needs a private Vercel Blob token in the environment. It tests conditional updates of larger saves and standings using temporary objects under `checks/`, then removes those objects. It never writes public rankings.
 
 Drivers share their identity across browsers by linking a guest code or using the same social sign-in. Nicknames can repeat. Verification checks the replay against the physics model. It does not establish that the inputs came from a human.
+
+## Analytics
+
+The two published sites load the Google Analytics 4 tag only after a player allows it. Change the choice in the driver profile on each browser and site. Game events cover starts, finishes, practice finishes and leaderboard views. They include the course, car and stock or tuned class. The game excludes nicknames, replays and driver codes from these events. Offline copies, previews and local builds skip the tag. Run `node tools/test-analytics.mjs` to test both sites without contacting Google.
 
 ## Project layout
 

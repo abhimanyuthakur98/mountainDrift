@@ -416,24 +416,8 @@ body:has(#board[open]) #menu,
   padding: 1em 0;
   border-block: var(--rule);
 }
-#postRun div {
-  display: flex;
-  gap: 8px;
-  margin-top: 0.5em;
-}
-#driver {
-  border: 1px solid #fff5;
-  background: #080c15aa;
-  color: white;
-  padding: 0.6em;
-  min-width: 0;
-  font:
-    16px Arial,
-    sans-serif;
-  user-select: text;
-  flex: 1;
-}
 #postRun small {
+  margin-top: 0.5em;
   display: block;
 }
 #rankStatus:not(:empty) {

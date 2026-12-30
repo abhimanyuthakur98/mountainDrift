@@ -1347,3 +1347,58 @@ body:has(#mapPicker[open]) #home {
     font-size: 1.78em;
   }
 }
+
+#analyticsPrompt:not([hidden]) {
+  position: absolute;
+  top: 15%;
+  right: var(--gutter);
+  width: min(330px, 39vw);
+  padding: 0.85em 1em;
+  font:
+    600 clamp(12px, 1vw, 16px) / 1.36 system-ui,
+    sans-serif;
+  color: #eff2fa;
+  text-transform: none;
+  background: #0b101cea;
+  border-right: 3px solid var(--red);
+}
+#analyticsPrompt div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.7em;
+  margin-top: 0.64em;
+}
+#home #analyticsPrompt button,
+#analyticsChoice {
+  padding: 0.66em 1.1em;
+  background: #ffffff16;
+  font:
+    700 clamp(13px, 1.07vw, 17px) Race,
+    sans-serif;
+  letter-spacing: 0.06em;
+}
+#home #analyticsPrompt button:hover,
+#analyticsChoice:hover {
+  background: #ffffff30;
+}
+#analyticsChoice {
+  margin-top: 0.9em;
+  text-transform: uppercase;
+}
+#analyticsChoice[aria-pressed='true'] {
+  border-left: 3px solid var(--accent);
+}
+@media (max-aspect-ratio: 1/1) {
+  #analyticsPrompt:not([hidden]) {
+    top: 35%;
+    width: min(310px, 88vw);
+    font-size: 12px;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  #analyticsPrompt:not([hidden]) {
+    top: 21%;
+    width: 43vw;
+    font-size: 11px;
+  }
+}
