@@ -27,10 +27,34 @@ async function test() {
   try {
     const page = await chrome.newPage({ viewport: { width: 640, height: 360 }, reducedMotion: 'reduce' })
     page.on('pageerror', (e) => errors.push(e.message))
-    let failRanking = false
+    let failRanking = false,
+      rewardAttempts = 0,
+      adScripts = 0
     const intercept = async (route) => {
       const request = route.request()
       const url = new URL(request.url())
+      // The browser never contacts Google or production. The first offer
+      // is dismissed, the second succeeds and includes a duplicate callback.
+      if (url.hostname === 'pagead2.googlesyndication.com') {
+        adScripts++
+        return route.fulfill({
+          headers: { 'Access-Control-Allow-Origin': '*' },
+          contentType: 'text/javascript',
+          body: `
+          let offers=0
+          window.adsbygoogle={push(options){
+            if(options.onReady)return options.onReady()
+            if(options.type!=='reward')throw Error('Unexpected ad')
+            options.beforeReward(()=>{
+              options.beforeAd()
+              if(offers++===0)options.adDismissed()
+              else {options.adViewed();options.adViewed()}
+              options.adBreakDone()
+            })
+          }}
+        `,
+        })
+      }
       if (url.origin !== 'https://drift.test') return route.abort()
       if (url.pathname === '/')
         return route.fulfill({ path: path.resolve('index.html'), contentType: 'text/html' })
@@ -55,7 +79,10 @@ async function test() {
           if (isRank) posts.push(payload)
           const body = isRank ? { ...payload, action: 'run', publish: true } : payload
           const owner = await driver(new Request(url), body)
+          owner.rewards = true
+          if (body.action === 'reward') rewardAttempts++
           const result = await apply(saveStore(owner.id), owner, body)
+          result.rewards = true
           if (!isRank) return route.fulfill({ json: result })
           ;({ entry, ...saved } = result)
         }
@@ -150,13 +177,61 @@ async function test() {
     await click('rewindPref')
     await click('resume')
     await page.keyboard.press('m')
-    async function finish() {
+    async function finish(rewardTest = false) {
       await click('startRun')
       await tick(1)
       await page.keyboard.down('w')
+      if (rewardTest) {
+        for (let i = 0; i < 2; i++) {
+          await tick(15)
+          await page.keyboard.down('r')
+          await tick(3)
+          await page.keyboard.up('r')
+          await tick(24)
+        }
+        assert.equal(await read('hudRewinds'), 'Earn +1')
+        assert.equal(adScripts, 0)
+        await page.keyboard.up('w')
+        await page.keyboard.press('r')
+        assert(await page.locator('#broken').isVisible())
+        for (let i = 0; i < 2; i++) {
+          await click('adReward')
+          await page.waitForFunction(
+            () => document.getElementById('adReward').textContent.startsWith('Watch ad'),
+            null,
+            { polling: 50 },
+          )
+          await click('adReward')
+          if (!i) {
+            assert.equal(rewardAttempts, 0)
+            assert.match(await read('cost'), /No completed ad/)
+          }
+        }
+        await page.waitForFunction(
+          () => document.getElementById('cost').textContent.includes('Rewind earned'),
+          null,
+          { polling: 50 },
+        )
+        assert.equal(rewardAttempts, 1)
+        assert.equal(adScripts, 1)
+        await page.keyboard.down('r')
+        await tick(4)
+        await page.keyboard.up('r')
+        await tick(25)
+        await page.keyboard.down('w')
+      }
       for (let i = 0; i < 60 && !(await page.locator('#results').isVisible()); i++) await tick(60)
       await page.keyboard.up('w')
-      assert(await page.locator('#results').isVisible())
+      assert(
+        await page.locator('#results').isVisible(),
+        JSON.stringify([
+          await read('time'),
+          await read('distance'),
+          await read('hudRewinds'),
+          await page.locator('#broken').isVisible(),
+          errors,
+        ]),
+      )
       assert.match(await read('results'), /PTS/)
     }
     for (let i = 0; i < 2; i++) {
@@ -215,7 +290,8 @@ async function test() {
     const guest = await read('profileLabel')
     assert.match(guest, /^Guest #[A-F0-9]{6}$/)
     failRanking = true
-    await finish()
+    await finish(true)
+    assert.match(await read('results'), /3 rewinds/i)
     await page.waitForFunction(
       () => document.getElementById('earnings').textContent.includes('Sync pending'),
       null,
@@ -247,12 +323,19 @@ async function test() {
     )
     assert.equal(boards.get('haruna-1').drift.length, 1)
     assert.equal(boards.get('haruna-1').drift[0].name, guest)
+    assert.equal(boards.get('haruna-1').drift[0].rewinds, 3)
     assert.equal(posts.length, 3)
     await click('homeRanks')
     await page.waitForFunction(() => document.getElementById('rows').textContent.includes(' · You'), null, {
       polling: 50,
     })
     assert.ok((await read('rows')).includes(guest))
+    assert.equal(await page.locator('#rows td:last-child').textContent(), '3')
+    await click('byTime')
+    assert.equal(await page.locator('#rows td:last-child').textContent(), '3')
+    console.log(
+      'Rewarded replay passed. Two free rewinds, dismissal, one earned rewind, three verified on both boards.',
+    )
     assert.deepEqual(errors, [])
     console.log(
       'Garage passed. Two independent devices, synced tuning, saved driver, car and map, two verified automatic finishes, independent boards, one best per driver, guest opt-out and automatic guest recovery after a 503 and reload.',

@@ -2,7 +2,7 @@
 
 [**Play on Vercel**](https://hakone-mountain-drift.vercel.app/) · [GitHub Pages](https://abhimanyuthakur98.github.io/mountainDrift/)
 
-Both links share a top 100 for each map and category. Finish within ten minutes without rewinding to save your score and time automatically. No login is required. New guests appear under a generated driver ID. Open the driver profile to choose a nickname or **Play privately**. A private driver can publish a specific verified finish from the results screen. Open the trophy button or press **L** to see drift scores and fastest times. The menu shows your personal bests for the selected road and setup class.
+Both links share a top 100 for each map and category. Finish within ten minutes to save your score and time automatically. No login is required. New guests appear under a generated driver ID. Open the driver profile to choose a nickname or **Play privately**. A private driver can publish a specific verified finish from the results screen. Open the trophy button or press **L** to see drift scores and fastest times. The menu shows your personal bests for the selected road and setup class.
 
 Open the driver profile in the upper left to link a guest save across devices with a private driver code. The Vercel game also supports Google and Apple when configured. [Provider setup and player save behavior](SIGN_IN.md). Offline play saves to this browser.
 
@@ -41,7 +41,7 @@ Hold **W**. At roughly 65 km/h, press **D** and **Space** together for about 0.4
 | Steer | A / D or ← / → | Touch arrows or left stick |
 | Handbrake | Space | Drift button or bottom face button |
 | Change view | C | View setting in the pause menu |
-| Rewind after losing a streak | R | Rewind button or left gamepad face button |
+| Rewind during a run or after losing a streak | Hold R | Hold the rewind button or left gamepad face button |
 | Continue after a crash | Enter / Esc | Continue run or right gamepad face button |
 | Pause or resume | Esc or P | Pause button |
 | Mute or unmute | M | Speaker button |
@@ -55,11 +55,15 @@ The timer starts with the throttle. Drifts above 9° and 8 m/s score according t
 
 The HUD grades active chains from **Good** through **Great**, **Insane**, **Legendary** and **Godlike** based on sliding time and multiplier. Get within 18 cm of the rail during a drift at 12 m/s or faster and clear it by half a metre for **+150** once per chain. Switch direction through neutral in 0.38 s or less after at least 0.3 s on one side at a switch speed of at least 13 m/s for **+250**. Perfect switches have a one-second cooldown. Both bonuses stay at risk until banked and use the same scoring code on the server.
 
-Each run starts with **three rewinds**. When a rail hit costs at least one unbanked point, the game shows the lost streak and how many rewinds remain. Press **R** or select **Rewind** to go back up to five seconds before impact, including the points and multiplier at that instant. An early crash or a previous rewind may leave less history. Rewinding to the start still uses one rewind. The countdown gives you time to set up your next move.
+Each run starts with **two free rewinds**. Hold **R** or the on-screen rewind control while driving or at the streak-loss prompt. Every second held moves you back two seconds, up to four seconds or the start of the run. Release to lock in your position. The countdown gives you time to steer before the clock resumes. A quick tap moves back a quarter second. **Continue run** costs nothing. Turn off **Rewind prompts** in Settings to skip the crash dialog and keep manual rewinding.
 
-**Continue run** costs nothing and preserves your current leaderboard eligibility. Using any rewind switches the attempt to unranked practice with its own local best. After the third rewind, crashes clear unbanked points without interrupting the drive. **Restart run** restores all three rewinds and starts a fresh ranked attempt.
+Rewinding restores the clock, car, drift and points at that instant. The server replays every input, including discarded sections, so abandoned points never stack. Both drift and time rankings show how many rewinds the corresponding best run used. Pre-update records have zero. Returning to the grid still consumes one use. Restarting a run restores the two free uses.
 
-Turn off **Rewind prompts** in Settings to drive through all collisions. This preference stays on your device.
+### Rewarded ads
+
+The [Vercel site](https://hakone-mountain-drift.vercel.app/) publishes the AdSense ownership meta tag and `/ads.txt` in production. Keep `H5_REWARDED_ADS` unset until the publisher, site and [H5 Games Ads application](https://support.google.com/adsense/answer/1705831?hl=en) are approved and the required consent messages are configured. Then set it to `1` in Vercel production and redeploy. GitHub Pages, local previews and the standalone edition have two free uses and skip the ad SDK.
+
+Once enabled, pressing R after both uses offers a choice. **Find a rewarded ad** checks availability. **Watch ad** opts into one placement. Only Google's [adViewed callback](https://developers.google.com/ad-placement/apis/adbreak) earns an extra rewind in that attempt. Skipping or a missing ad leaves the player free to continue. The server binds each extra use to a one-time driver ticket, rate-limits claims and accepts retries. The Google H5 completion signal is client-side. A ticket prevents duplicate use, but cannot prove viewing by a human. Test the flow with `node tools/test-garage.cjs`, which uses a simulated placement and isolated boards.
 
 The default steering assist helps recover when you let go of the wheel. Disable it in the pause menu for more direct control. Chase, Wide and Bumper views are available. Use Lite graphics for lower resolution and simpler lighting.
 
@@ -93,13 +97,13 @@ The overhead sequence near **5:20** informed the quick initial rotation, the sha
 | 4 | 750 | Nissan Silvia S13 | Loose rear for longer slides |
 | 7 | 1,500 | Honda NSX NA1 | Mid-engine balance and sharp turn-in |
 
-Each level takes 250 XP. Finish within ten minutes without rewinding to earn 100 XP plus 1 XP per 500 drift points, up to 200 XP before bonuses. Existing profiles get 100 XP for every finish saved before this update. Levels continue after the last car unlocks.
+Each level takes 250 XP. Finish within ten minutes to earn 100 XP plus 1 XP per 500 drift points, up to 200 XP before bonuses. Existing profiles get 100 XP for every finish saved before this update. Levels continue after the last car unlocks.
 
 The **Daily** button shows three challenges with a countdown to midnight UTC. Drift time accumulates across eligible runs. The score challenge rotates through all three maps. Complete it and the rotating technical goal in individual runs. Each challenge pays once per day, up to 225 XP and 700 extra credits combined. The server determines the day on submission, checks car ownership and derives all measurements from the replay. Anonymous drivers can earn the same rewards privately. The offline edition uses the device clock and a separate local save.
 
 ## Garage and credits
 
-Start with **500 CR**. Completing a verified run within ten minutes without rewinding earns 300 CR plus 1 CR per 100 drift points, up to 1,000 CR before daily bonuses. Open **Upgrades** from the main menu to buy one of three levels for the engine, tires, brakes, suspension or steering. Each level costs 400, 800 or 1,400 CR respectively. Credits are shared, and parts belong to the selected car. Purchases fit immediately. Choose **Return to stock** or **Fit upgrades** at any time in the garage without paying again.
+Start with **500 CR**. Completing a verified run within ten minutes earns 300 CR plus 1 CR per 100 drift points, up to 1,000 CR before daily bonuses. Open **Upgrades** from the main menu to buy one of three levels for the engine, tires, brakes, suspension or steering. Each level costs 400, 800 or 1,400 CR respectively. Credits are shared, and parts belong to the selected car. Purchases fit immediately. Choose **Return to stock** or **Fit upgrades** at any time in the garage without paying again.
 
 The [handling and upgrade definitions](src/progression.js) are shared between the game and the server. Garage saves use version checks on concurrent purchases. Recent replay fingerprints keep resubmissions from paying twice. The browser cannot submit its own balance.
 
@@ -115,7 +119,7 @@ Drivers share their identity across browsers by linking a guest code or using th
 
 ## Analytics
 
-The two published sites load the Google Analytics 4 tag only after a player allows it. Change the choice in the driver profile on each browser and site. Game events cover starts, finishes, practice finishes and leaderboard views. They include the course, car and stock or tuned class. The game excludes nicknames, replays and driver codes from these events. Offline copies, previews and local builds skip the tag. Run `node tools/test-analytics.mjs` to test both sites without contacting Google.
+The two published sites load the Google Analytics 4 tag only after a player allows it. Change the choice in the driver profile on each browser and site. Game events cover starts, finishes and leaderboard views. They include the course, car and stock or tuned class. The game excludes nicknames, replays and driver codes from these events. Offline copies, previews and local builds skip the tag. Run `node tools/test-analytics.mjs` to test both sites without contacting Google.
 
 ## Project layout
 

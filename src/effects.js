@@ -491,6 +491,13 @@ export function sound() {
       level.gain.exponentialRampToValueAtTime(0.001, end)
       pulse.start(start, 0, duration)
       pulse.onended = () => level.disconnect()
+      if (rewind)
+        return () => {
+          const now = ctx.currentTime
+          level.gain.cancelAndHoldAtTime?.(now)
+          level.gain.linearRampToValueAtTime(0, now + 0.06)
+          pulse.stop(now + 0.06)
+        }
     },
     stopPreview: controls.stopPreview,
     mute: controls.mute,

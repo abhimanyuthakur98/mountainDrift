@@ -161,6 +161,30 @@ assert.equal(value.finishes, 1)
 await save({ action: 'equip', car: 'fd', revision: value.revision, enabled: false })
 assert.equal(division(fitted(value, 'fd')), 'stock')
 assert.equal(value.cars.fd.levels[0], 1)
+const request = { action: 'reward', request: 'f'.repeat(32) }
+await assert.rejects(() => save(request), InvalidRun)
+const withAds = (body) => apply(store, { ...guest, rewards: true }, body)
+const grant = await withAds(request)
+assert.equal((await withAds(request)).ticket, grant.ticket)
+assert(!('adTickets' in grant.profile))
+await assert.rejects(() => withAds({ ...request, request: 'e'.repeat(32) }), InvalidRun)
+const branch = [
+  [120, 0, 1000, 0, 2],
+  ['rewind', 120],
+]
+const triple = (ticket) => ({
+  ...publicRun,
+  commands: [...branch, ...branch, branch[0], ['rewind', 120, ticket], ...replay.commands],
+})
+await assert.rejects(() => save(triple('e'.repeat(32))), InvalidRun)
+const adsRun = await save(triple(grant.ticket))
+assert.equal(adsRun.entry.rewinds, 3)
+assert.equal(adsRun.entry.score, named.entry.score)
+assert.equal(adsRun.entry.ms, named.entry.ms)
+assert.equal((await save(triple(grant.ticket))).earned, 0)
+const other = triple(grant.ticket)
+other.commands[0] = [120, 1, 1000, 0, 2]
+await assert.rejects(() => save(other), InvalidRun)
 const full = fresh()
 full.credits = 10000
 for (let i = 0; i < 3; i++) change(full, buy)

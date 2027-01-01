@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 const binary = process.env.ESBUILD || '.work/package/esbuild.exe'
 const web = process.argv.includes('--web')
+const publisher = web && process.env.VERCEL_ENV === 'production'
 const opts = {
   entryPoints: ['src/main.js'],
   bundle: true,
@@ -24,6 +25,8 @@ if (web) {
   const entry = Object.keys(build.metafile.outputs).find((f) => f.endsWith('.js'))
   script = '<script src="' + entry.slice(5) + '"></script>'
   fs.copyFileSync('assets/preview.jpg', 'dist/preview.jpg')
+  if (publisher) fs.copyFileSync('src/ads.txt', 'dist/ads.txt')
+  else if (fs.existsSync('dist/ads.txt')) fs.unlinkSync('dist/ads.txt')
 } else {
   const game = fs.existsSync(binary)
     ? execFileSync(
@@ -66,6 +69,10 @@ const css =
   fs.readFileSync('src/home.css', 'utf8')
 const html = fs
   .readFileSync('src/index.html', 'utf8')
+  .replace(
+    '<!--PUBLISHER-->',
+    publisher ? '<meta name="google-adsense-account" content="ca-pub-8055994514715266">' : '',
+  )
   .replace('/*STYLE*/', () => css)
   .replace('<script>/*GAME*/</script>', () => script)
 const notices = ['THREE', 'BARLOW']

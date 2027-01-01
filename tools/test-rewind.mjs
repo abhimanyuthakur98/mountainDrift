@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict'
+import { rewardOffer } from '../src/reward-ads.js'
 import { spawn, step, settle, rating, bonuses } from '../src/drive.js'
-import { historyBuffer, hz } from '../src/rewind.js'
+import { historyBuffer, hz, heldTicks, maxBack, freeRewinds } from '../src/rewind.js'
 
-// Roll past the end of the ring before impact. The follow-through after
-// contact must not shift the five-second target by even one tick.
+assert.equal(freeRewinds, 2)
+assert.equal(maxBack, 480)
+assert.equal(heldTicks(0.5, maxBack), 120)
+assert.equal(heldTicks(1.5, maxBack), 360)
+assert.equal(heldTicks(100, maxBack), 480)
+assert.equal(heldTicks(1, 8), 8)
 const history = historyBuffer()
 const rig = { dir: 0, front: 0, rear: 0 }
 const p = spawn()
@@ -24,38 +29,67 @@ for (let i = 1; i < 1100; i++) {
   p.speed = 12 + i / 80
   p.slide = Math.sin(i / 30)
   tick(i)
-  if (i === 500) target = structuredClone({ p, rig })
+  if (i === 633) target = structuredClone({ p, rig })
 }
 p.contacts++
 settle(p)
 const loss = tick(1100)
-assert.equal(loss.seconds, 5)
 assert.equal(loss.combo, 5)
 assert.equal(loss.lost, Math.floor(1099 * 12.45))
-assert.equal(loss.restored, Math.floor(target.p.bank))
 for (let i = 1101; i <= 1113; i++) tick(i)
-history.begin()
-history.seek(0.5, p, rig)
-assert(p.elapsed < 1100 / hz && p.elapsed > 500 / hz)
-history.seek(1, p, rig)
+assert.equal(history.begin(), 480)
+history.seek(240, p, rig)
+assert.equal(p.elapsed, 873 / hz)
+history.seek(480, p, rig)
 assert.deepEqual({ p, rig }, target)
-p.bank = 8325
-tick(501)
-p.contacts++
-p.bank = 0
-const repeated = tick(502)
-assert.equal(repeated.lost, 8325)
-assert(repeated.seconds > 0 && repeated.seconds < 5)
-history.begin()
-history.seek(1, p, rig)
-assert.equal(p.elapsed, 393 / hz, 'A second rewind must stop at the oldest retained tick')
+assert.equal(history.begin(), 480)
+history.seek(480, p, rig)
+assert.equal(p.elapsed, 153 / hz)
+assert.equal(history.begin(), 0)
+assert.throws(() => history.seek(1, p, rig), RangeError)
 history.clear(p, rig)
 p.contacts++
 p.bank = 0
-assert.equal(tick(394).seconds, 1 / hz)
-assert.equal(tick(395), undefined)
+assert.equal(tick(154).lost, Math.floor(153 * 12.45))
+assert.equal(history.available(), 1)
 p.contacts++
-assert.equal(tick(396), undefined, 'A crash without a streak should not interrupt driving')
+assert.equal(tick(155), undefined)
+// Simulate the H5 placement callbacks without contacting an ad server.
+async function offerTest(scenario) {
+  const events = []
+  let accept
+  const cancel = rewardOffer(
+    {
+      pause: () => events.push('pause'),
+      offer: (fn) => {
+        events.push('offer')
+        accept = fn
+      },
+      done: (won) => events.push(won ? 'reward' : 'no reward'),
+    },
+    async () => (placement) => {
+      if (scenario === 'empty') return placement.adBreakDone()
+      if (scenario === 'blocked') throw Error('blocked')
+      placement.beforeReward(() => {
+        placement.beforeAd()
+        if (scenario === 'skip') placement.adDismissed()
+        else placement.adViewed()
+        placement.adBreakDone()
+        placement.adBreakDone()
+      })
+    },
+  )
+  await new Promise((resolve) => setImmediate(resolve))
+  if (scenario === 'continue') cancel()
+  accept?.()
+  accept?.()
+  return events
+}
+assert.deepEqual(await offerTest('continue'), ['offer'])
+assert.deepEqual(await offerTest('skip'), ['offer', 'pause', 'no reward'])
+assert.deepEqual(await offerTest('watch'), ['offer', 'pause', 'reward'])
+assert.deepEqual(await offerTest('empty'), ['no reward'])
+assert.deepEqual(await offerTest('blocked'), ['no reward'])
 
 const run = (driver, frames, steer, hand = false) => {
   for (let i = 0; i < frames; i++) step(driver, { gas: 1, steer, hand, brake: 0 }, 1 / hz)

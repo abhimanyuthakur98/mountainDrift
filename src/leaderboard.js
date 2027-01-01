@@ -50,7 +50,7 @@ export function leaderboard(garage) {
       }
       const values = [points(r.score), time((r.ms + 0.01) / 1000)]
       if (!drift) values.reverse()
-      for (const val of [i + 1, r.name + (mine ? ' · You' : ''), ...values])
+      for (const val of [i + 1, r.name + (mine ? ' · You' : ''), ...values, r.rewinds ?? 0])
         tr.insertCell().textContent = val
     })
     $('myRank').textContent =
@@ -109,7 +109,14 @@ export function leaderboard(garage) {
       showPayout(value)
       if (submitted) {
         data = value
-        notice = 'Verified · ' + points(value.score) + ' pts / ' + time((value.ms + 0.01) / 1000)
+        notice =
+          'Verified · ' +
+          points(value.score) +
+          ' pts / ' +
+          time((value.ms + 0.01) / 1000) +
+          ' · ' +
+          value.rewinds +
+          (value.rewinds === 1 ? ' rewind' : ' rewinds')
         setAction('Verified · View rankings')
       } else {
         notice = 'Saved privately. Publish this finish to compete as ' + garage.name + '.'
@@ -192,7 +199,7 @@ export function leaderboard(garage) {
       submitted = false
       run = null
     },
-    finish(commands, p, setup, rewound = false) {
+    finish(commands, p, setup) {
       const current = ++generation
       loading = false
       notice = ''
@@ -201,16 +208,15 @@ export function leaderboard(garage) {
       submitted = false
       saving = false
       run = null
-      if (rewound || !commands) {
-        if (rewound) garage.saveRun(p, null, true)
-        setAction(rewound ? 'View rankings · Practice run' : 'Unranked · 10 minute limit')
+      if (!commands) {
+        setAction('Unranked · 10 minute limit')
         return
       }
       const payload = { commands, course: activeTrack.id, ...setup }
       if (offline) {
         setAction('Leaderboard · Online only')
         garage
-          .saveRun(p, payload, false)
+          .saveRun(p, payload)
           .then((value) => {
             if (current === generation) showPayout(value)
           })

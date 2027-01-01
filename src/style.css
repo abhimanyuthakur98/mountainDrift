@@ -570,16 +570,71 @@ kbd + kbd {
   background: #111621d9;
   border-left: 3px solid #ffac37;
 }
-#practice {
-  position: absolute;
-  top: calc(100% + 0.78em);
-  right: 0;
-  white-space: nowrap;
-  text-transform: uppercase;
-  font-size: 0.76em;
-  letter-spacing: 0.12em;
-  color: #ffdc94;
+#topRight {
+  position: relative;
 }
+#holdRewind {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.64em);
+  padding: 0.51em 0.8em;
+  color: #ffdf98;
+  background: #101622bd;
+  border: 1px solid #ffdf9866;
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  font-size: clamp(12px, 0.88em, 20px);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  touch-action: none;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+#holdRewind span:first-child {
+  font: 700 0.88em sans-serif;
+  letter-spacing: -0.28em;
+  margin-right: 0.23em;
+}
+#holdRewind:active {
+  background: #932e21;
+}
+#holdRewind kbd {
+  padding: 0.1em 0.4em;
+}
+#holdRewind[data-empty='true'] {
+  color: #d7d9e3;
+  border-color: #ffffff29;
+}
+#broken [hidden] {
+  display: none !important;
+}
+#broken #adReward {
+  background: #f2c787;
+  color: #16131b;
+}
+#broken #adReward:disabled {
+  opacity: 0.68;
+  cursor: wait;
+}
+#rewind {
+  touch-action: none;
+}
+@media (pointer: coarse) {
+  #holdRewind kbd {
+    display: none;
+  }
+  #holdRewind {
+    min-height: 39px;
+  }
+}
+@media (max-height: 450px) {
+  #holdRewind {
+    top: calc(100% + 0.2em);
+    min-height: 30px;
+  }
+}
+
 #broken {
   margin: auto max(4vw, env(safe-area-inset-right)) auto auto;
   background: linear-gradient(145deg, #222836fa, #0d0f18f5 79%);
@@ -728,14 +783,14 @@ kbd + kbd {
 }
 #scrub {
   bottom: 9%;
-  width: min(320px, 60vw);
+  width: min(360px, 82vw);
   background: #10131bdd;
   padding: 0.76em 1em;
   text-align: left;
   font-size: clamp(13px, 1.2vw, 22px);
 }
 #scrub strong {
-  font-size: 1.3em;
+  font-size: 1.16em;
 }
 #backTime {
   float: right;
@@ -807,11 +862,6 @@ body:has(#transport:not([hidden])) #hud :is(#turn, #hints, #message) {
     top: max(22%, 120px);
     font-size: 19px;
   }
-  #practice {
-    top: calc(100% + 0.42em);
-    font-size: 0.82em;
-    letter-spacing: 0.035em;
-  }
   #scrub {
     bottom: 23%;
   }
@@ -850,7 +900,7 @@ body:has(#transport:not([hidden])) #hud :is(#turn, #hints, #message) {
   }
   #scrub {
     bottom: 26%;
-    width: max(210px, 31vw);
+    width: max(246px, 35vw);
   }
 }
 @media (pointer: coarse) {

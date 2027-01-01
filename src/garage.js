@@ -68,7 +68,8 @@ export async function openGarage(current, swap, repaint, restore) {
     tag = '',
     methods = {},
     busy = false,
-    online = false
+    online = false,
+    rewards = false
   const cacheKey = 'lastDriver.' + token.slice(0, 12)
   let pending = 0
   const isPrivate = () => data.private ?? (!data.name && token === local && read('autoName') === '')
@@ -101,6 +102,7 @@ export async function openGarage(current, swap, repaint, restore) {
     tag = response.tag
     provider = response.provider
     methods = response.providers || methods
+    rewards = response.rewards ?? rewards
     data = migrate(response.profile)
     view.serverTime(response.serverTime)
     if (!provider && token === local && !data.revision && validName(read('autoName')))
@@ -109,12 +111,12 @@ export async function openGarage(current, swap, repaint, restore) {
     store(cacheKey, JSON.stringify({ tag, provider, private: isPrivate() }))
     draw()
   }
-  function best(practice = false) {
+  function best() {
     const key = bestKey(activeTrack.id, levels())
     const saved = data.best[key] || {}
     let score = saved.score || 0,
       ms = saved.ms || 0
-    if (offline && token === local && group() === 'stock' && !practice) {
+    if (offline && token === local && group() === 'stock') {
       const old = (activeTrack.id === version ? 'hakone' : activeTrack.id) + 'Best'
       try {
         score = Math.max(score, Number(localStorage.getItem(old)) || 0)
@@ -122,7 +124,6 @@ export async function openGarage(current, swap, repaint, restore) {
         if (!Number.isFinite(ms)) ms = 0
       } catch {}
     }
-    if (practice) return Number(read('practice.' + tag + key)) || 0
     $('personalBest').hidden = !ms && !score && !pending
     $('personalBest').textContent =
       (score || ms
@@ -338,6 +339,7 @@ export async function openGarage(current, swap, repaint, restore) {
   $('closeProfile').onclick = () => profile.close()
   profile.onclose = () => {
     $('deviceLink').open = false
+    $('privacy').open = false
     $('driverCode').value = $('restoreCode').value = ''
     $('driverCode').hidden = true
     $('copyCode').hidden = true
@@ -412,6 +414,7 @@ export async function openGarage(current, swap, repaint, restore) {
     try {
       data = migrate(JSON.parse(read('offline')) || fresh())
     } catch {}
+    $('privacy').hidden = true
     $('profileInfo').textContent =
       'This offline edition saves progress in your browser. Open the online game to sync across devices.'
   } else {
@@ -472,12 +475,15 @@ export async function openGarage(current, swap, repaint, restore) {
     setup() {
       return { car: current(), levels: [...levels()] }
     },
-    async saveRun(p, body, practice) {
-      if (practice) {
-        store('practice.' + tag + bestKey(activeTrack.id, levels()), Math.max(p.points, best(true)))
-        return
-      }
-      if (!body) return
+    get rewards() {
+      return rewards
+    },
+    async claimReward(request) {
+      const result = await profileCall('reward', { request })
+      applyResult(result)
+      return result.ticket
+    },
+    async saveRun(p, body) {
       if (offline) {
         const next = structuredClone(data)
         const receipt = reward(

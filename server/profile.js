@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { migrate, owned, dayAt } from '../src/career.js'
 import { InvalidRun, verify } from './rankings.js'
 import { fresh, change, reward, stock, validBuild } from '../src/progression.js'
@@ -15,7 +16,7 @@ export async function driver(req, payload) {
 }
 
 export function snapshot(profile, owner) {
-  const { recent, ...publicData } = profile
+  const { recent, adTickets, lastAd, ...publicData } = profile
   return { serverTime: Date.now(), profile: publicData, tag: owner.tag, provider: owner.provider }
 }
 
@@ -50,8 +51,30 @@ export async function apply(store, owner, body) {
         throw new InvalidRun('This driver is private. Confirm publishing in the leaderboard.')
       const recent = profile.recent ?? []
       if (recent.includes(receipt)) return { ...snapshot(profile, owner), earned, entry }
+      // A retry of an already accepted replay must succeed even though its
+      // single-use reward tickets were consumed by the original write.
+      if (stats.tickets) {
+        const remaining = new Set(profile.adTickets || [])
+        for (const ticket of stats.tickets)
+          if (!remaining.delete(ticket))
+            throw new InvalidRun('This extra rewind was not earned for this driver.')
+        profile.adTickets = [...remaining]
+      }
       ;({ earned, career } = reward(profile, course, levels, entry, stats, dayAt()))
       profile.recent = [receipt, ...recent.slice(0, 127)]
+    } else if (action === 'reward') {
+      // The H5 completion callback is client-side. Restrict issuance to the
+      // approved deployment and make retries idempotent and rate limited.
+      if (!owner.rewards || typeof body.request !== 'string' || !/^[0-9a-f]{32}$/.test(body.request))
+        throw new InvalidRun('Rewarded ads are unavailable.')
+      if (profile.lastAd?.request === body.request)
+        return { ...snapshot(profile, owner), ticket: profile.lastAd.ticket }
+      const now = Date.now()
+      if (profile.lastAd && now - profile.lastAd.at < 30000)
+        throw new InvalidRun('Wait before requesting another reward.')
+      const ticket = randomBytes(16).toString('hex')
+      profile.lastAd = { ticket, at: now, request: body.request }
+      profile.adTickets = [ticket, ...(profile.adTickets || []).slice(0, 63)]
     } else if (action === 'name') {
       if (body.revision !== profile.revision)
         throw new InvalidRun('Your garage changed. Review your name and try again.')
@@ -69,7 +92,14 @@ export async function apply(store, owner, body) {
       }
     }
     profile.revision++
-    if (await store.write(profile, etag)) return { ...snapshot(profile, owner), earned, career, entry }
+    if (await store.write(profile, etag))
+      return {
+        ...snapshot(profile, owner),
+        earned,
+        career,
+        entry,
+        ...(action === 'reward' ? { ticket: profile.lastAd.ticket } : {}),
+      }
   }
   throw Error('Concurrent profile writes')
 }

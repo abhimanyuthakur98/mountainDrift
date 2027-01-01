@@ -26,14 +26,13 @@ import { makeCar, garage, loadPanels } from './car.js'
 import { $, hud, prepareHud, message, time, points } from './hud.js'
 import { sound, effects } from './effects.js'
 
-import { record, quantize } from './replay.js'
-import { historyBuffer, hz } from './rewind.js'
+import { rewardOffer } from './reward-ads.js'
+import { record, quantize, maxTicks } from './replay.js'
+import { historyBuffer, hz, heldTicks, freeRewinds } from './rewind.js'
 import { analytics, gameEvent } from './analytics.js'
 import { leaderboard } from './leaderboard.js'
 import { openGarage } from './garage.js'
 import { handling } from './progression.js'
-
-const rewindLimit = 3
 
 async function boot() {
   analytics()
@@ -105,11 +104,10 @@ async function boot() {
     acc = 0,
     prev = 0,
     prompts = true,
-    rewindsLeft = rewindLimit,
+    rewindsUsed = 0,
     pausedMode,
     loss,
     phase = 0,
-    rewindTime = 0,
     view = 0,
     assist = true,
     quality = 'High',
@@ -138,15 +136,32 @@ async function boot() {
   }
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   // The allowance belongs to the attempt, even if a rewind reaches the starting line.
+  const adsAvailable = () => driver.rewards
+  let cancelAd,
+    claimId,
+    bonusTicket,
+    spentTicket,
+    source,
+    range,
+    travelled,
+    stopCue,
+    padHeld = false
+  let recordedTicks = 0
+  const left = () => Math.max(freeRewinds - rewindsUsed, 0) + (bonusTicket ? 1 : 0)
   function showRewinds() {
-    const label = rewindsLeft === 1 ? '1 rewind left' : rewindsLeft + ' rewinds left'
-    $('practice').hidden = rewindsLeft === rewindLimit
-    $('practiceLeft').textContent = label
+    const n = left(),
+      label = n === 1 ? '1 rewind left' : n + ' rewinds left'
+    $('hudRewinds').textContent = n ? 'Rewind ×' + n : adsAvailable() ? 'Earn +1' : '0 left'
+    $('holdRewind').dataset.empty = String(n === 0)
+    $('holdRewind').setAttribute(
+      'aria-label',
+      n ? 'Hold to rewind · ' + label : adsAvailable() ? 'Earn a rewind' : 'No rewinds left',
+    )
     $('rewindsLeft').textContent = label
     $('rewindBars').replaceChildren(
-      ...Array.from({ length: rewindLimit }, (_, i) => {
+      ...Array.from({ length: freeRewinds }, (_, i) => {
         const bar = document.createElement('i')
-        if (i < rewindsLeft) bar.className = 'full'
+        if (i < n) bar.className = 'full'
         return bar
       }),
     )
@@ -166,87 +181,191 @@ async function boot() {
       localStorage.setItem('hakone.rewind', prompts ? 'on' : 'off')
     } catch {}
   }
-  function showBreak() {
+  const adButton = $('adReward')
+  function showBreak(manual = false) {
     mode = 'choice'
     acc = 0
-    // A held throttle can carry through the decision. Drop the steering
-    // and handbrake input that caused the crash.
     const heldGas = ['KeyW', 'ArrowUp'].filter((key) => keys.has(key))
     clear()
     for (const key of heldGas) keys.add(key)
     audio.intermission(true)
-    $('lostPoints').textContent = points(loss.lost)
-    $('lostTime').textContent = loss.duration < 0.05 ? '<0.1 s' : loss.duration.toFixed(1) + ' s'
-    $('lostCombo').textContent = '×' + loss.combo
+    $('lostStats').hidden = manual
+    $('brokenTitle').textContent = manual ? 'Extra rewind' : 'Streak broken'
+    if (!manual) {
+      $('lostPoints').textContent = points(loss.lost)
+      $('lostTime').textContent = loss.duration < 0.05 ? '<0.1 s' : loss.duration.toFixed(1) + ' s'
+      $('lostCombo').textContent = '×' + loss.combo
+    }
     const corner = corners.filter((c) => c.start <= p.s).length
     $('sectionName').textContent = corner
       ? 'Bend ' + String(corner).padStart(2, '0') + ' / ' + corners.length
       : 'Start'
-    $('rewindLabel').textContent =
-      loss.seconds >= 5
-        ? 'Rewind 5 s'
-        : loss.atStart
-          ? 'Rewind to start'
-          : 'Rewind ' + loss.seconds.toFixed(1) + ' s'
-    $('cost').textContent =
-      rewindsLeft < rewindLimit
-        ? 'This run stays unranked.'
-        : 'Rewinding switches this run to unranked practice.'
-    if (loss.restored) $('cost').textContent += ' Restores ' + points(loss.restored) + ' active points.'
+    configureBreak()
     $('broken').showModal()
   }
-  function chooseRewind(accept) {
+  function configureBreak() {
+    const available = history.available() / hz
+    $('rewind').hidden = !left()
+    adButton.hidden = !!left() || !adsAvailable()
+    adButton.disabled = false
+    adButton.onclick = claimId ? claim : findAd
+    adButton.textContent = claimId ? 'Retry reward' : 'Find a rewarded ad'
+    $('rewindLabel').textContent =
+      'Hold to rewind · ' + (available === 4 ? '4' : available.toFixed(1)) + ' s'
+    $('cost').textContent = left()
+      ? 'Release to resume. Rewinds show on your ranked finish.'
+      : 'One completed ad earns one rewind for this run. You can also continue for free.'
+  }
+  function findAd() {
+    if (mode !== 'choice' || left() || !adsAvailable()) return
+    adButton.disabled = true
+    adButton.textContent = 'Checking availability…'
+    cancelAd = rewardOffer({
+      offer(show) {
+        adButton.textContent = 'Watch ad · +1 rewind'
+        adButton.disabled = false
+        adButton.onclick = show
+      },
+      pause() {
+        mode = 'advert'
+        clear()
+        $('broken').close()
+        audio.mute(true)
+      },
+      done(viewed) {
+        cancelAd = null
+        if (mode === 'advert') {
+          audio.mute(!enabled)
+          audio.intermission(true)
+          mode = 'choice'
+          $('broken').showModal()
+        }
+        if (viewed) {
+          claimId = crypto.randomUUID().replaceAll('-', '')
+          claim()
+        } else {
+          configureBreak()
+          $('cost').textContent = 'No completed ad. Continue for free or try again later.'
+        }
+      },
+    })
+  }
+  async function claim() {
+    if (!claimId || mode !== 'choice') return
+    const id = claimId
+    adButton.disabled = true
+    adButton.textContent = 'Saving rewind…'
+    try {
+      const ticket = await driver.claimReward(id)
+      if (claimId !== id) return
+      if (!ticket) throw Error()
+      bonusTicket = ticket
+      claimId = null
+      showRewinds()
+      if (mode === 'choice') {
+        configureBreak()
+        $('cost').textContent = 'Rewind earned. Hold to rewind now or save it for later this run.'
+      } else message('Rewind earned')
+    } catch {
+      if (claimId !== id || mode !== 'choice') return
+      configureBreak()
+      $('cost').textContent = 'Could not sync. Retry your reward without watching again.'
+    }
+  }
+  function continueRun() {
     if (mode !== 'choice') return
+    cancelAd?.()
+    cancelAd = null
     $('broken').close()
     message('', 0)
     if (enabled) audio.start()
-    if (!accept || !rewindsLeft) {
-      audio.intermission(false)
-      mode = 'run'
+    audio.intermission(false)
+    mode = 'run'
+  }
+  function startRewind(control) {
+    if (!['impact', 'run', 'choice'].includes(mode) || !history.available()) return
+    if (!left()) {
+      if (mode === 'choice') return
+      if (adsAvailable()) showBreak(true)
+      else message('No rewinds left this run')
       return
     }
-    rewindsLeft--
+    if ($('broken').open) $('broken').close()
+    source = control
+    range = history.begin()
+    rewindsUsed++
+    spentTicket = bonusTicket
+    bonusTicket = null
     showRewinds()
-    // Discard the ranked replay when the player takes a rewind.
-    commands = []
+    message('', 0)
     mode = 'rewind'
     acc = phase = shake = 0
-    const duration = history.begin()
-    rewindTime = reducedMotion.matches ? 0.12 : clamp(duration * 0.38, 0.65, 2.1)
     audio.reset(true)
     audio.intermission(true)
-    if (enabled) audio.cue('rewind', rewindTime)
+    if (enabled) stopCue = audio.cue('rewind', range / hz / 2)
     $('transport').hidden = false
     $('scrub').hidden = false
     $('countdown').hidden = true
+    backtrack(0)
   }
-  $('rewind').onclick = () => chooseRewind(true)
-  $('continueRun').onclick = () => chooseRewind(false)
-  $('broken').oncancel = (e) => {
-    e.preventDefault()
-    chooseRewind(false)
+  function releaseRewind(control) {
+    if (mode !== 'rewind' || control !== source) return
+    stopCue?.()
+    stopCue = null
+    // Preserve the abandoned inputs. The server restores the same earlier
+    // tick and counts this action when verifying the entire drive.
+    const marker = ['rewind', travelled]
+    if (spentTicket) marker.push(spentTicket)
+    spentTicket = null
+    commands?.push(marker)
+    showRewinds()
+    banked = p.points
+    lastHit = p.hit
+    mode = 'countdown'
+    phase = 0
+    $('scrub').hidden = true
+    $('countdown').hidden = false
+    $('count').textContent = ''
+    if (reducedMotion.matches) redraw()
+    countdown(0)
   }
   function backtrack(dt) {
     phase += dt
-    const f = clamp(phase / rewindTime)
-    const travelled = history.seek(f * f * (3 - 2 * f), p, rig)
-    $('backTime').textContent = '−' + Math.min(travelled, loss.seconds).toFixed(2) + ' s'
-    $('scrub').querySelector('i').style.width = f * 100 + '%'
+    travelled = heldTicks(phase, range)
+    history.seek(travelled, p, rig)
+    $('backTime').textContent = '−' + (travelled / hz).toFixed(2) + ' s'
+    $('scrub').querySelector('i').style.width = (travelled / range) * 100 + '%'
     populate(p.s)
     pose(0)
     fx.update(p, 0, true)
-    draw(p)
+    if (!reducedMotion.matches) draw(p)
+    // Reduced motion still updates the clock and progress without the camera sweep.
     hud(p)
-    if (f === 1) {
-      banked = p.points
-      lastHit = p.hit
-      mode = 'countdown'
-      phase = 0
-      $('scrub').hidden = true
-      $('countdown').hidden = false
-      $('count').textContent = ''
-      countdown(0)
+    if (travelled === range) releaseRewind(source)
+  }
+  for (const id of ['holdRewind', 'rewind']) {
+    const b = $(id)
+    b.onpointerdown = (e) => {
+      if (e.button !== 0) return
+      e.preventDefault()
+      // Capture on a persistent element. The crash dialog closes on press.
+      document.body.setPointerCapture(e.pointerId)
+      startRewind(e.pointerId)
     }
+    b.oncontextmenu = (e) => e.preventDefault()
+    b.onclick = (e) => {
+      if (e.detail !== 0) return
+      // Keyboard/screen reader activation without a pointer.
+      startRewind('tap')
+      releaseRewind('tap')
+    }
+  }
+  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    window.addEventListener(event, (e) => releaseRewind(e.pointerId))
+  $('continueRun').onclick = continueRun
+  $('broken').oncancel = (e) => {
+    e.preventDefault()
+    continueRun()
   }
   function countdown(dt) {
     phase += dt
@@ -285,10 +404,12 @@ async function boot() {
     $('home').inert = false
   }
   function pause() {
-    if (['finish', 'choice', 'impact', 'intro'].includes(mode)) return
+    if (['finish', 'choice', 'impact', 'intro', 'advert'].includes(mode)) return
+    if (mode === 'rewind') releaseRewind(source)
+    // Resuming a paused rewind always goes through the countdown.
     if (mode === 'pause') {
       mode = pausedMode
-      if (mode === 'countdown' || mode === 'rewind') $('transport').hidden = false
+      if (mode === 'countdown') $('transport').hidden = false
       hideMenu()
       prev = performance.now()
       if (enabled && mode !== 'home') audio.start()
@@ -319,15 +440,14 @@ async function boot() {
     clear()
     audio.finish(p)
     document.querySelector('.preferences').classList.add('done')
-    const assisted = rewindsLeft < rewindLimit
-    gameEvent(assisted ? 'practice_finish' : 'run_finish', activeTrack.id, build)
-    const best = driver.best(assisted)
-    ranks.finish(!assisted && p.elapsed <= 600 ? commands : null, p, build, assisted)
+    gameEvent('run_finish', activeTrack.id, build)
+    const best = driver.best()
+    ranks.finish(p.elapsed <= 600 ? commands : null, p, build)
     $('menu').hidden = false
     $('hud').inert = true
     $('resume').hidden = true
     $('restart').hidden = $('toHome').hidden = false
-    $('menuTitle').textContent = assisted ? 'Practice complete' : 'Run complete'
+    $('menuTitle').textContent = 'Run complete'
     $('menuTitle').focus({ preventScroll: true })
     $('results').textContent =
       points(p.points) +
@@ -349,7 +469,9 @@ async function boot() {
       ' perfect switches  ·  ' +
       p.nearMisses +
       ' near misses' +
-      (assisted ? '\nUnranked · Rewind used' : '')
+      '  ·  ' +
+      rewindsUsed +
+      (rewindsUsed === 1 ? ' rewind' : ' rewinds')
   }
   function stage(parked) {
     lot.visible = parked
@@ -449,7 +571,8 @@ async function boot() {
     p = spawn()
     clear()
     commands = []
-    rewindsLeft = rewindLimit
+    claimId = bonusTicket = spentTicket = null
+    recordedTicks = rewindsUsed = 0
     showRewinds()
     $('transport').hidden = true
     ranks.reset()
@@ -498,7 +621,7 @@ async function boot() {
     if (mode === 'pause') redraw()
   }
   function openBoard() {
-    if (['impact', 'choice', 'rewind', 'countdown', 'intro'].includes(mode)) return
+    if (['impact', 'choice', 'rewind', 'countdown', 'intro', 'advert'].includes(mode)) return
     const returnToDrive = mode === 'ready' || mode === 'run'
     audio.stopPreview()
     if (returnToDrive) pause()
@@ -543,10 +666,19 @@ async function boot() {
   })
   window.addEventListener('keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey || ranks.open || maps.open) return
+    if (mode === 'advert') return
+    if (e.code === 'KeyR' && ['choice', 'impact', 'run', 'rewind', 'countdown'].includes(mode)) {
+      e.preventDefault()
+      if (!e.repeat) startRewind('key')
+      return
+    }
     if (mode === 'choice') {
       if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.add(e.code)
       if (e.code === 'Space') e.preventDefault()
-      if (e.code === 'KeyR' && !e.repeat) chooseRewind(true)
+      if (e.code === 'Enter' && e.target !== adButton && e.target !== $('rewind')) {
+        e.preventDefault()
+        continueRun()
+      }
       return
     }
     if (mode === 'impact') return
@@ -599,7 +731,10 @@ async function boot() {
     keys.add(e.code)
     if (enabled) audio.start()
   })
-  window.addEventListener('keyup', (e) => keys.delete(e.code))
+  window.addEventListener('keyup', (e) => {
+    keys.delete(e.code)
+    if (e.code === 'KeyR') releaseRewind('key')
+  })
   window.addEventListener('blur', () => {
     clear()
     if (['run', 'rewind', 'countdown'].includes(mode)) pause()
@@ -693,13 +828,14 @@ async function boot() {
     }
   }
   function advance(input) {
-    if (rewindsLeft === rewindLimit && p.elapsed <= 600) record(commands, input, assist)
+    if (commands && ++recordedTicks <= maxTicks * 2 && p.elapsed < 600) record(commands, input, assist)
+    else commands = null
     step(p, input, 1 / hz, assist, activeTrack, setup)
     const turn = at(p.s).a + p.dir * 0.82 + p.slide * 0.175
     rig.dir = chase(rig.dir, turn, 7.1, 1 / hz)
     rig.front -= (p.speed * 2.92) / hz
     rig.rear -= (p.speed * 2.92 * (1 + p.wheelSlip)) / hz
-    if (rewindsLeft > 0) return history.record(p, rig)
+    return history.record(p, rig)
   }
   function loop(now) {
     if ((mode === 'ready' || mode === 'home') && prev && now - prev < 33) {
@@ -709,7 +845,12 @@ async function boot() {
     const dt = prev ? Math.min(0.1, Math.max((now - prev) / 1000, 0)) : 0
     prev = now
     requestAnimationFrame(loop)
-    if (mode === 'pause' || mode === 'finish') return
+    if (mode === 'pause' || mode === 'finish' || mode === 'advert') return
+    const pad = navigator.getGamepads?.()?.[0]
+    const down = !!pad?.buttons[2]?.pressed
+    if (down && !padHeld) startRewind('pad')
+    if (!down && padHeld) releaseRewind('pad')
+    padHeld = down
     if (mode === 'home') {
       if (document.hidden) return
       idle += dt
@@ -740,9 +881,7 @@ async function boot() {
       for (const key of throttle) keys.add(key)
     }
     if (mode === 'choice') {
-      const pad = navigator.getGamepads?.()?.[0]
-      if (pad?.buttons[2]?.pressed) chooseRewind(true)
-      else if (pad?.buttons[1]?.pressed) chooseRewind(false)
+      if (pad?.buttons[1]?.pressed) continueRun()
       return
     }
     if (mode === 'rewind') return backtrack(dt)
@@ -750,7 +889,7 @@ async function boot() {
     const input = quantize(controls())
     if (mode === 'ready' && input.gas > 0.02) {
       mode = 'run'
-      gameEvent('run_start', activeTrack.id, build)
+      if (!rewindsUsed) gameEvent('run_start', activeTrack.id, build)
       if (enabled) audio.start()
     }
     const oldBonus = p.bonusUntil
@@ -766,7 +905,7 @@ async function boot() {
           finish()
           break
         }
-        if (prompts && broken && !slow) {
+        if (prompts && broken && !slow && (left() || adsAvailable())) {
           mode = 'impact'
           phase = acc = 0
           loss = broken

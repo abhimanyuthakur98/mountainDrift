@@ -1,20 +1,29 @@
-// One sample per physics tick. Leave room for the short slow-motion
-// follow-through without moving the target away from the contact tick.
+// Rewinds move the simulation playhead, never the per-attempt allowance.
+// Keep two full holds available even if the second follows the first immediately.
 export const hz = 120
-export const seconds = 5
-const capacity = hz * (seconds + 1) + 1
+export const seconds = 4
+export const freeRewinds = 2
+export const maxBack = hz * seconds
+const capacity = maxBack * freeRewinds + 1
+
+// Two seconds of holding traverses four seconds of driving. A quick tap
+// still clears the collision follow-through and lands before contact.
+export function heldTicks(held, available) {
+  return Math.min(available, Math.max(hz / 4, Math.round(held * hz * 2)))
+}
 
 export function historyBuffer() {
   const frames = Array.from({ length: capacity }, () => ({ car: {}, rig: {} }))
-  let tick, oldest, target, origin
+  let tick, oldest, origin
   const frame = (i) => frames[i % capacity]
+  const available = () => Math.min(maxBack, tick - oldest)
   function save(p, rig) {
     const slot = frame(tick)
     Object.assign(slot.car, p)
-    Object.assign(slot.rig, rig)
+    if (rig) Object.assign(slot.rig, rig)
   }
   function clear(p, rig) {
-    tick = oldest = 0
+    tick = oldest = origin = 0
     save(p, rig)
   }
   function record(p, rig) {
@@ -22,29 +31,20 @@ export function historyBuffer() {
     tick++
     oldest = Math.max(oldest, tick - capacity + 1)
     save(p, rig)
-    if (p.contacts > before.contacts && before.bank >= 1) {
-      target = Math.max(oldest, tick - seconds * hz)
-      return {
-        lost: Math.floor(before.bank),
-        duration: before.streak,
-        combo: before.combo,
-        seconds: (tick - target) / hz,
-        atStart: frame(target).car.elapsed === 0,
-        restored: Math.floor(frame(target).car.bank),
-      }
-    }
+    if (p.contacts > before.contacts && before.bank >= 1)
+      return { lost: Math.floor(before.bank), duration: before.streak, combo: before.combo }
   }
   function begin() {
     origin = tick
-    return (origin - target) / hz
+    return available()
   }
-  function seek(progress, p, rig) {
-    // Discard the abandoned future as the playhead moves back.
-    tick = origin - Math.round((origin - target) * progress)
+  function seek(ticks, p, rig) {
+    if (!Number.isInteger(ticks) || ticks < 0 || ticks > maxBack || origin - ticks < oldest)
+      throw RangeError('Outside rewind history')
+    tick = origin - ticks
     const sample = frame(tick)
     Object.assign(p, sample.car)
-    Object.assign(rig, sample.rig)
-    return (origin - tick) / hz
+    if (rig) Object.assign(rig, sample.rig)
   }
-  return { clear, record, begin, seek }
+  return { clear, record, available, begin, seek }
 }

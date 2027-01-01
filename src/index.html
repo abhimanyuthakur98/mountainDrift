@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<!--PUBLISHER-->
 <meta name="theme-color" content="#17191f">
 <title>Mountain Drift · Hakone Pass, Fuji Ridge &amp; Mount Haruna</title>
 <meta name="description" content="Drift five Japanese cars down Hakone Pass, Fuji Ridge and Mount Haruna. Play in your browser with keyboard, gamepad or touch controls.">
@@ -97,7 +98,7 @@
   <section id="dailyPage" hidden>
     <div class="sectionLabel"><b>Daily challenges</b><span id="resetTime"></span></div>
     <div id="dailyList"></div>
-    <small class="garageHint">Finish in 10 minutes without rewinding. Only the drift time adds up across runs. Other goals take one run. Bonuses apply automatically. New goals at midnight UTC.</small>
+    <small class="garageHint">Finish within 10 minutes. Rewinds count toward your run record. Only the drift time adds up across runs. Other goals take one run. Bonuses apply automatically. New goals at midnight UTC.</small>
   </section>
   <div id="garageNotice" role="status" aria-live="polite"></div>
 </dialog>
@@ -112,7 +113,7 @@
   <a href="https://hakone-mountain-drift.vercel.app/" id="switchSite" hidden>Open the main game for account sign-in ↗</a>
   <form id="nameForm">
     <input id="nickname" aria-label="Driver name" autofocus required maxlength="16" placeholder="Your nickname" autocomplete="off" spellcheck="false">
-    <small id="profileInfo">No sign-in needed. Finish without rewinding to save your best score and time. Verified runs rank under a guest ID or your nickname. Choose private play to keep future runs off the boards.</small>
+    <small id="profileInfo">No sign-in needed. Finish within 10 minutes to save your score, time and rewind count. Verified runs rank under a guest ID or your nickname. Choose private play to keep future runs off the boards.</small>
     <div><button type="button" id="guest">Play privately</button><button id="saveName">Save name</button></div>
   </form>
   <details id="deviceLink">
@@ -123,6 +124,13 @@
     <div><input id="restoreCode" type="password" placeholder="Code from other device" aria-label="Code from other device" autocomplete="off"><button id="restoreSave">Link</button></div>
   </details>
   <button id="analyticsChoice" type="button" hidden aria-pressed="false">Google Analytics · Off</button>
+  <details id="privacy">
+    <summary>Privacy &amp; ads</summary>
+    <small>This browser stores your driver key, preferences and unsynced controls. Online runs send your inputs to our Vercel server to verify results. We store progress, recent replay fingerprints and rewards. Public records include your nickname or guest ID, car, score, finish time and rewind count. Play privately to keep future runs off the board.</small>
+    <small>Optional Google Analytics uses cookies to measure visits and gameplay. Change your choice above. Gameplay events exclude driver names and codes.</small>
+    <small>When rewarded ads are available, requesting an offer loads Google AdSense. Google, its partners and other ad providers may use cookies and device information to measure ads and select them based on visits to this and other sites. You can always continue without an ad.</small>
+    <small><a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer">How Google uses data</a> · <a href="https://myadcenter.google.com/" target="_blank" rel="noopener noreferrer">Personalised ad settings</a> · <a href="https://optout.aboutads.info/" target="_blank" rel="noopener noreferrer">Other ad choices</a></small>
+  </details>
   <div id="profileStatus" role="status"></div>
 </dialog>
 <div id="intro" hidden>
@@ -140,7 +148,8 @@
       <div id="progress"><div></div><i></i><b></b></div>
     </div>
     <div id="topRight">
-      <div id="drift"><div><i></i><i></i><i></i>DRIFT SCORE</div><strong id="score">0</strong><small id="practice" hidden>Practice · <span id="practiceLeft"></span></small></div>
+      <div id="drift"><div><i></i><i></i><i></i>DRIFT SCORE</div><strong id="score">0</strong></div>
+      <button id="holdRewind" aria-keyshortcuts="R" title="Hold R to rewind up to four seconds"><span aria-hidden="true">◀◀</span> <kbd>R</kbd> <span id="hudRewinds"></span></button>
       <button class="icon" id="ranks" title="Global leaderboard (L)" aria-label="Open leaderboard"><svg viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0zM6 5H2q0 7 5 7m11-7h4q0 7-5 7M12 15v5m-4 1h8"/></svg></button>
       <button class="icon" id="audio" aria-label="Mute sound" title="Sound (M)"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path id="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path id="mute" d="M16 9l6 6m0-6-6 6"/></svg></button>
       <button class="icon" id="pause" title="Pause and settings (Esc)" aria-label="Pause and show settings"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg></button>
@@ -160,18 +169,19 @@
 <dialog id="broken" aria-labelledby="brokenTitle" aria-describedby="cost">
   <div class="breakNote"><span class="flag"></span> <b data-course></b> <span id="sectionName"></span></div>
   <h2 id="brokenTitle">Streak broken</h2>
-  <div class="lostStats">
+  <div class="lostStats" id="lostStats">
     <div><strong id="lostPoints"></strong><small>Pts lost</small></div>
     <div><strong id="lostTime"></strong><small>Drifting</small></div>
     <div><strong id="lostCombo"></strong><small>Multiplier</small></div>
   </div>
   <div class="rewindStock"><span id="rewindsLeft"></span><span id="rewindBars" aria-hidden="true"></span></div>
-  <button id="rewind" aria-describedby="rewindsLeft cost" aria-keyshortcuts="R"><svg viewBox="0 0 32 22" aria-hidden="true"><path d="M16 2v18L3 11zM30 2v18L17 11z" fill="currentColor"/></svg><span id="rewindLabel">Rewind 5 s</span><kbd>R</kbd></button>
+  <button id="rewind" aria-describedby="rewindsLeft cost" aria-keyshortcuts="R"><svg viewBox="0 0 32 22" aria-hidden="true"><path d="M16 2v18L3 11zM30 2v18L17 11z" fill="currentColor"/></svg><span id="rewindLabel">Hold to rewind</span><kbd>R</kbd></button>
+  <button id="adReward" hidden></button>
   <button id="continueRun" autofocus>Continue run <kbd>Enter</kbd></button>
-  <p id="cost">Rewinding switches this run to unranked practice.</p>
+  <p id="cost" role="status">Release to resume. Your run stays ranked.</p>
 </dialog>
 <div id="transport" hidden>
-  <div id="scrub"><strong>◀◀ &nbsp; Rewinding</strong><span id="backTime"></span><div><i></i></div></div>
+  <div id="scrub"><strong>◀◀ &nbsp; Release to resume</strong><span id="backTime"></span><div><i></i></div></div>
   <div id="countdown" hidden><strong id="count"></strong><span>Get ready</span></div>
 </div>
 <div id="menu" hidden>
@@ -189,7 +199,7 @@
           <button title="Helps catch a slide as you release steering" id="assist" aria-pressed="true">Steering assist <b>On</b></button>
           <button id="camera" title="Change camera view">Camera <b>Chase</b></button>
           <button id="lights" aria-pressed="true">Headlights <b>On</b></button>
-          <button id="rewindPref" title="Offer a rewind when you lose a streak and have rewinds left" aria-pressed="true">Rewind prompts <b>On</b></button>
+          <button id="rewindPref" title="Offer a rewind when a crash breaks your streak" aria-pressed="true">Rewind prompts <b>On</b></button>
         </div>
         <div class="sound" id="mixer">
           <div class="soundTitle"><h3>Audio</h3>
@@ -210,13 +220,13 @@
         <dl>
           <dt>Accelerate</dt><dd>W / ↑</dd><dt>Brake</dt><dd>S / ↓</dd>
           <dt>Steer</dt><dd>A D / ← →</dd><dt>Handbrake</dt><dd>Space</dd>
-          <dt>Rewind after a crash</dt><dd>R</dd><dt>Continue run</dt><dd>Enter</dd>
+          <dt>Hold to rewind</dt><dd>R</dd><dt>Continue run</dt><dd>Enter</dd>
           <dt>Headlights</dt><dd>H</dd>
           <dt>Camera</dt><dd>C</dd><dt>Leaderboard</dt><dd>L</dd>
           <dt>Mute</dt><dd>M</dd><dt>Pause</dt><dd>Esc</dd>
         </dl>
         <h3>Linking drifts</h3>
-        <p>Tap the handbrake as you turn, then stay on the gas. Lift or countersteer to catch the slide. Link corners for a multiplier. Quick switches earn 250 points and near misses earn 150. A crash costs unbanked points. You get three rewinds per run. Using one makes the run unranked.</p>
+        <p>Tap the handbrake as you turn, then stay on the gas. Lift or countersteer to catch the slide. Link corners for a multiplier. Quick switches earn 250 points and near misses earn 150. A crash costs unbanked points. Hold R or the rewind button to move back up to 4 seconds. Release to resume. Each run includes two free rewinds. Extra rewinds cost one completed ad each, when available. Your run stays ranked.</p>
         <h3>Car credits</h3>
         <p class="credits"><a href="https://sketchfab.com/3d-models/nissan-skyline-r34-gt-r-ff8fb2251dfa4bb9979e7022c5a6666c" target="_blank" rel="noopener">Nissan Skyline R34 GT-R</a>, <a href="https://sketchfab.com/3d-models/mazda-rx-7-fd-d35ff630df614771b82e7b2f59035b1e" target="_blank" rel="noopener">Mazda RX-7 FD</a>, <a href="https://sketchfab.com/3d-models/toyota-corolla-ae86-trueno-fe02fba6302e450ea8424591493341ea" target="_blank" rel="noopener">Toyota Corolla AE86 Trueno</a>, <a href="https://sketchfab.com/3d-models/nissan-silvia-s13-e398ad20e83d42e581ab43438d5b6e49" target="_blank" rel="noopener">Nissan Silvia S13</a>, and <a href="https://sketchfab.com/3d-models/honda-nsx-1990-1cc15628a00a4739a6b6c01128927c8d" target="_blank" rel="noopener">Honda NSX 1990</a> by Lexyc16, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Meshes optimized, refinished and animated for Mountain Drift.</p>
       </div>
@@ -235,7 +245,7 @@
   </form>
   <div class="tabs"><button id="byScore" aria-pressed="true">Drift score</button><button id="byTime" aria-pressed="false">Fastest time</button></div>
   <div id="rankStatus" role="status" aria-live="polite"></div>
-  <div id="tableWrap"><table><thead><tr><th>#</th><th>Driver</th><th id="metric">Points</th><th id="otherMetric">Time</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <div id="tableWrap"><table><thead><tr><th>#</th><th>Driver</th><th id="metric">Points</th><th id="otherMetric">Time</th><th title="Rewinds used" aria-label="Rewinds used"><span class="rwTitle">Rewinds</span><span class="rwIcon" aria-hidden="true">◀◀</span></th></tr></thead><tbody id="rows"></tbody></table></div>
   <div class="foot"><span id="myRank"></span><button id="refreshBoard">Refresh ↻</button></div>
 </dialog>
 <div id="loader"><strong>Mountain Drift</strong><span>Loading garage</span></div>

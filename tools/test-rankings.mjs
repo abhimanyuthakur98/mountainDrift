@@ -37,6 +37,29 @@ function replay(course = version) {
   return { info, result }
 }
 const { info, result } = replay()
+// Discard two branches. Replay both, including the steering that was undone.
+const undo = [
+  [180, 450, 1000, 0, 3],
+  ['rewind', 180],
+]
+const twice = verify({ ...info, commands: [...undo, ...undo, ...info.commands] })
+assert.deepEqual(twice, { ...result, rewinds: 2 })
+for (const marker of [
+  ['rewind', 0],
+  ['rewind', 481],
+  ['rewind', -1],
+  ['rewind', 181],
+  ['rewind', 1.5],
+  ['rewind', 12, 'x'],
+]) {
+  assert.throws(() => verify({ ...info, commands: [undo[0], marker, ...info.commands] }), InvalidRun)
+}
+assert.throws(
+  () => verify({ ...info, commands: [...undo, ...undo, ...undo, ...info.commands] }),
+  InvalidRun,
+)
+assert.throws(() => verify({ ...info, rewinds: 42 }), InvalidRun)
+assert.equal(display({ drift: [{ id: 'older' }], time: [] }).drift[0].rewinds, 0)
 const second = replay('fuji-1')
 const third = replay('haruna-1')
 assert.deepEqual(verify(third.info), third.result)
@@ -72,13 +95,15 @@ const store = {
     return true
   },
 }
-const fast = { ...result, id: 'second', score: 0, ms: 90000 }
-const high = { ...result, id: 'third', score: 99999, ms: 230000 }
+const fast = { ...result, id: 'second', score: 0, ms: 90000, rewinds: 1 }
+const high = { ...result, id: 'third', score: 99999, ms: 230000, rewinds: 2 }
 await Promise.all([result, fast, high].map((e) => rank(store, e)))
 assert.equal(board.drift.length, 3)
 assert.equal(board.time[0], fast)
 assert.equal(board.drift[0], high)
-await rank(store, { ...high, score: 1, ms: 101000 })
+await rank(store, { ...high, score: 1, ms: 101000, rewinds: 0 })
+assert.equal(board.drift[0].rewinds, 2)
+assert.equal(board.time[1].rewinds, 0)
 assert.equal(board.drift[0].ms, 230000)
 assert.equal(board.time[1].score, 1)
 assert.equal(display(board).time[0].id, undefined)

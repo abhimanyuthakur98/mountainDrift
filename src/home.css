@@ -698,6 +698,13 @@ body:has(#tuning[open]) #home {
   display: block;
   margin-top: 0.75em;
 }
+#privacy a {
+  color: #ffce91;
+}
+#privacy summary {
+  cursor: pointer;
+}
+#privacy,
 #deviceLink {
   margin-top: 0.95em;
   padding-top: 0.9em;
